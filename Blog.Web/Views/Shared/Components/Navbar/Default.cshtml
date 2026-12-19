@@ -1,24 +1,25 @@
 @model Blog.Web.Models.NavbarViewModel
 
-<header class="sticky top-0 z-50 w-full border-b border-border bg-background">
+@* Colours are Inkwell preset tokens (--bg, --fg, --fg-body, --fg-meta, --surface, --border), so this navbar follows the dark presets (ink, onyx). *@
+<header class="sticky top-0 z-50 w-full border-b" style="background: var(--bg); border-color: var(--border);">
     <div class="container mx-auto px-4 h-16 flex items-center justify-between">
         <div class="flex items-center gap-8">
-            <a href="/" class="flex flex-col leading-none group">
+            <a href="/" class="flex flex-col leading-none hover:opacity-70 transition-opacity">
                 @if (!string.IsNullOrEmpty(Model.SiteLogoUrl))
                 {
-                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="h-8 w-auto object-contain" />
+                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="ink-logo h-8 w-auto object-contain" />
                 }
                 else
                 {
-                    <span class="text-xl font-bold tracking-tight text-foreground group-hover:text-primary transition-colors duration-300">@Model.SiteName</span>
+                    <span class="text-xl font-bold tracking-tight" style="color: var(--fg);">@Model.SiteName</span>
                     @if (!string.IsNullOrEmpty(Model.Tagline))
                     {
-                        <span class="text-xs text-muted-foreground font-medium mt-0.5 group-hover:text-primary/80 transition-colors duration-300">@Model.Tagline</span>
+                        <span class="text-xs font-medium mt-0.5" style="color: var(--fg-meta);">@Model.Tagline</span>
                     }
                 }
             </a>
             <nav class="hidden md:flex items-center gap-6 text-sm font-medium relative">
-                <a href="/" class="text-foreground/80 hover:text-foreground transition-colors">Home</a>
+                <a href="/" class="hover:opacity-70 transition-opacity" style="color: var(--fg-body);">Home</a>
                 
                 @{
                     var sortedPages = Model.Links;
@@ -28,13 +29,13 @@
 
                 @foreach (var navPage in visiblePages)
                 {
-                    <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="text-foreground/80 hover:text-foreground transition-colors">@if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title</a>
+                    <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="hover:opacity-70 transition-opacity" style="color: var(--fg-body);">@if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title</a>
                 }
 
                 @if (hiddenPages.Any())
                 {
                     <div class="relative group" x-data="{ open: false }" @@mouseenter="open = true" @@mouseleave="open = false">
-                        <button class="flex items-center gap-1 text-foreground/80 hover:text-foreground transition-colors focus:outline-none">
+                        <button class="flex items-center gap-1 hover:opacity-70 transition-opacity focus:outline-none" style="color: var(--fg-body);">
                             More
                             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{'rotate-180': open}" class="transition-transform duration-200"><path d="m6 9 6 6 6-6"/></svg>
                         </button>
@@ -47,12 +48,12 @@
                              x-transition:leave="transition ease-in duration-75"
                              x-transition:leave-start="transform opacity-100 scale-100"
                              x-transition:leave-end="transform opacity-0 scale-95"
-                             class="absolute start-0 mt-2 w-48 rounded-md shadow-lg bg-popover ring-1 ring-border focus:outline-none z-50 overflow-hidden"
-                             style="display: none;">
+                             class="absolute start-0 mt-2 w-48 rounded-md shadow-lg border focus:outline-none z-50 overflow-hidden"
+                             style="display: none; background: var(--surface); border-color: var(--border);">
                             <div class="max-h-64 overflow-y-auto py-1">
                                 @foreach (var hiddenPage in hiddenPages)
                                 {
-                                    <a href="@hiddenPage.Href" target="@(hiddenPage.OpenInNewTab ? "_blank" : null)" rel="@(hiddenPage.OpenInNewTab ? "noopener" : null)" class="block px-4 py-2 text-sm text-popover-foreground hover:bg-muted hover:text-foreground transition-colors">
+                                    <a href="@hiddenPage.Href" target="@(hiddenPage.OpenInNewTab ? "_blank" : null)" rel="@(hiddenPage.OpenInNewTab ? "noopener" : null)" class="block px-4 py-2 text-sm hover:opacity-70 transition-opacity" style="color: var(--fg);">
                                         @if (hiddenPage.Depth > 0) { <span aria-hidden="true">— </span> }@hiddenPage.Title
                                     </a>
                                 }
@@ -64,7 +65,7 @@
         </div>
         
         <!-- Mobile Menu Button (Placeholder for future implementation if needed) -->
-        <button type="button" aria-label="Open menu" class="md:hidden text-foreground hover:text-primary transition-colors duration-300">
+        <button type="button" aria-label="Open menu" class="md:hidden hover:opacity-70 transition-opacity" style="color: var(--fg);">
             <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
     </div>

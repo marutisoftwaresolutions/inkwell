@@ -56,8 +56,6 @@ public class AuthApiController : ControllerBase
             return Unauthorized(ApiError(401, error ?? "Invalid credentials."));
         }
 
-        throttle.Clear(req.Email);
-
         // Two-factor (ADR-0021): a token is a sign-in too, so it needs the same second step as the Desk.
         // App codes only; recovery codes are for getting back into the Desk after losing a phone.
         if ((await _users.GetTwoFactorAsync(user.Id))?.IsEnabled == true)
@@ -66,6 +64,9 @@ public class AuthApiController : ControllerBase
                 return Unauthorized(ApiError(401, "Two-factor code required. Send the 6-digit code from your authenticator app as \"code\"."));
             if (await _twoFactor.VerifyAsync(user.Id, req.Code, allowRecoveryCode: false) != Blog.Web.Services.TwoFactorCheck.Ok)
             {
+                // A wrong code counts against the account like a wrong password, or a stolen password would
+                // allow unlimited guesses at the six digits from as many addresses as the caller can find.
+                if (!exempt) throttle.RecordFailure(req.Email, DateTime.UtcNow);
                 await _firewall.RegisterFailedLoginAsync(HttpContext);
                 return Unauthorized(ApiError(401, "Invalid two-factor code."));
             }
@@ -75,6 +76,8 @@ public class AuthApiController : ControllerBase
             return StatusCode(403, ApiError(403, "Two-factor sign-in is required for your role. Set it up in the Desk first."));
         }
 
+        // The sign-in is complete only here, after the second factor where there is one.
+        throttle.Clear(req.Email);
         var accessToken = _tokens.Issue(user);
 
         return Ok(ApiOk(new { accessToken, expiresIn = _tokens.LifetimeMinutes * 60, tokenType = "Bearer" }));

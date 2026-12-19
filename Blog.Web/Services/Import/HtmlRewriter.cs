@@ -45,13 +45,17 @@ public partial class HtmlRewriter
     }
 
     // ── Image handling ────────────────────────────────────────────────────────
-    /// <summary>Distinct absolute http(s) image URLs referenced by &lt;img src&gt; in the HTML.</summary>
+    /// <summary>
+    /// Distinct image URLs referenced by &lt;img src&gt; in the HTML: absolute http(s) addresses, plus Ghost's site-relative
+    /// <c>/content/images/…</c> paths (what a Ghost export without its site URL leaves), which a Ghost ZIP can supply.
+    /// </summary>
     public IReadOnlyList<string> ExtractImageUrls(string? html)
     {
         if (string.IsNullOrWhiteSpace(html)) return Array.Empty<string>();
         return ImgSrcRegex().Matches(html)
             .Select(m => m.Groups[1].Value)
-            .Where(u => u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            .Where(u => u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                     || u.StartsWith("/content/images/", StringComparison.OrdinalIgnoreCase))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
     }

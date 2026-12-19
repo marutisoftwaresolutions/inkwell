@@ -1,8 +1,6 @@
 using System.Security.Claims;
 using Blog.Web.Models;
 using Blog.Web.Services;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 
 namespace Blog.Tests;
@@ -75,10 +73,7 @@ public class UserAdministrationTests
         Assert.False(ImageGuard.IsPicture("<html><script>alert(1)</script></html>"u8.ToArray()));
         Assert.False(ImageGuard.IsPicture(Array.Empty<byte>()));
 
-        using var image = new Image<Rgba32>(4, 3);
-        using var png = new MemoryStream();
-        image.SaveAsPng(png);
-        Assert.True(ImageGuard.IsPicture(png.ToArray()));
+        Assert.True(ImageGuard.IsPicture(TestPictures.Png(4, 3)));
 
         // A picture the decoder cannot read is still a picture: the check is the file's signature.
         Assert.True(ImageGuard.IsPicture(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC")));

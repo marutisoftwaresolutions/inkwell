@@ -16,7 +16,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Restore first, on just the project files, so this layer is cached across code-only changes.
-COPY Directory.Build.props ./
+COPY Directory.Build.props nuget.config ./
 COPY Blog.Core/Blog.Core.csproj Blog.Core/
 COPY Blog.Infrastructure/Blog.Infrastructure.csproj Blog.Infrastructure/
 COPY Blog.Web/Blog.Web.csproj Blog.Web/
@@ -39,7 +39,7 @@ WORKDIR /app
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
-    && mkdir -p /app/wwwroot/uploads /app/wwwroot/og-cache /data/keys \
+    && mkdir -p /app/wwwroot/uploads /app/wwwroot/og-cache /app/App_Data /data/keys \
     && chown -R app:app /app /data
 USER app
 
@@ -50,8 +50,8 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     DOTNET_RUNNING_IN_CONTAINER=true
 EXPOSE 8080
 
-# /robots.txt needs no authentication and is served for every tenant, including one with no DB
-# reachable (fail-open), so it is a reasonable liveness probe without depending on app state.
+# /health/live answers without the database and gives nothing away (no version, no detail), so it is the
+# liveness probe; /health/ready also needs the database.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["curl", "-f", "http://localhost:8080/health/live"]
 

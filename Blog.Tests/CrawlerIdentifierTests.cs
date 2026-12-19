@@ -56,6 +56,8 @@ public class CrawlerIdentifierTests
 
         Assert.Equal("Applebot-Extended", extended!.Name);
         Assert.True(extended.IsAi);
+        // Apple says it never crawls, so a request carrying the name is someone else's; still named, never as Applebot.
+        Assert.Equal(CrawlerRole.ControlToken, extended.Role);
 
         Assert.Equal("Applebot", plain!.Name);
         Assert.False(plain.IsAi);
@@ -95,6 +97,33 @@ public class CrawlerIdentifierTests
     [Fact]
     public void Matching_ignores_case() =>
         Assert.Equal("GPTBot", CrawlerIdentifier.Identify("mozilla/5.0 (compatible; gptbot/1.1)")!.Name);
+
+    // The user-agent strings are the ones each operator publishes (read 2026-11-29).
+    [Theory]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-AdsBot/1.0; +https://openai.com/adsbot", "OAI-AdsBot", "OpenAI")]
+    [InlineData("meta-externalfetcher/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)", "Meta-ExternalFetcher", "Meta")]
+    [InlineData("meta-externalfetcher/1.1", "Meta-ExternalFetcher", "Meta")]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MistralAI-User/1.0; +https://docs.mistral.ai/robots)", "MistralAI-User", "Mistral")]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MistralAI-Index/1.0; +https://docs.mistral.ai/robots)", "MistralAI-Index", "Mistral")]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MistralAI-Training/1.0; +https://docs.mistral.ai/robots)", "MistralAI-Training", "Mistral")]
+    [InlineData("meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)", "Meta-WebIndexer", "Meta")]
+    [InlineData("meta-externalads/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)", "Meta-ExternalAds", "Meta")]
+    public void The_crawlers_added_in_november_2026_are_named(string ua, string name, string op)
+    {
+        var id = CrawlerIdentifier.Identify(ua);
+        Assert.NotNull(id);
+        Assert.Equal(name, id!.Name);
+        Assert.Equal(op, id.Operator);
+        Assert.True(id.IsAi);
+    }
+
+    [Fact]
+    public void A_new_name_is_not_mistaken_for_its_neighbour_and_a_browser_is_not_a_crawler()
+    {
+        Assert.Equal("Meta-ExternalAgent", CrawlerIdentifier.Identify("meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)")!.Name);
+        Assert.Equal("OAI-SearchBot", CrawlerIdentifier.Identify("Mozilla/5.0; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot")!.Name);
+        Assert.Null(CrawlerIdentifier.Identify("Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 MistralAI"));
+    }
 
     [Fact]
     public void The_known_list_is_exposed_so_a_report_can_show_zero_honestly()

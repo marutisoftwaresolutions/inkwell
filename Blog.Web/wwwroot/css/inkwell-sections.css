@@ -67,10 +67,12 @@
     margin: 0;
 }
 
-/* Call to action: the page's own colours reversed, so it stands out in any preset. */
+/* Call to action: the band colours from inkwell.css, the page reversed on a light preset and a raised dark surface
+   on ink, onyx and the dark scheme, so it stands out without glaring on a dark page. The Desk canvas has no band
+   tokens, so it falls back to the reversed page colours as before. */
 .sec-cta {
-    background: var(--fg, var(--foreground));
-    color: var(--bg, var(--background));
+    background: var(--band-bg, var(--fg, var(--foreground)));
+    color: var(--band-fg, var(--bg, var(--background)));
     border-radius: var(--radius, 4px);
     padding: 2.5rem 1.5rem;
     text-align: center;
@@ -78,9 +80,9 @@
 .sec-cta > h2,
 .sec-cta > p { color: inherit; }
 .sec-cta .sec-btn {
-    background: var(--bg, var(--background)) !important;
-    color: var(--fg, var(--foreground)) !important;
-    border-color: var(--bg, var(--background));
+    background: var(--band-fg, var(--bg, var(--background))) !important;
+    color: var(--band-bg, var(--fg, var(--foreground))) !important;
+    border-color: var(--band-fg, var(--bg, var(--background)));
 }
 
 .sec-actions { margin: 1rem 0 0; }

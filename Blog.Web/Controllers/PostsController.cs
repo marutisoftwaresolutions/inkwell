@@ -81,13 +81,10 @@ public class PostsController : Controller
             post.ScheduledAt = TimeZoneHelper.FromDisplay(post.ScheduledAt.Value, await DisplayTimeZoneAsync());
     }
 
-    // Ping IndexNow with a freshly published/updated post's public URL (best-effort, non-throwing).
-    private async Task PingIndexNowAsync(Guid postId)
-    {
-        var saved = await _posts.GetByIdAsync(postId, null);
-        if (saved is { Status: PostStatus.Published } && !string.IsNullOrEmpty(saved.Slug))
-            await _indexNow.SubmitAsync($"{Request.Scheme}://{Request.Host}/{saved.Slug}");
-    }
+    // Ping IndexNow with a freshly published/updated post and the archives that list it, plus the ones an edit took
+    // it out of (best-effort, non-throwing).
+    private async Task PingIndexNowAsync(Guid postId, Post? before = null) =>
+        await _indexNow.SubmitPostAsync(_indexNow.SiteOrigin(HttpContext), await _posts.GetByIdAsync(postId, null), before);
 
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, string? search, string? status, int page = 1)
@@ -130,8 +127,8 @@ public class PostsController : Controller
     public async Task<IActionResult> Create(string? mode = null)
     {
         var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-        ViewBag.Categories = await _categories.GetAllAsync(userId);
-        ViewBag.Tags = await _tags.GetAllAsync(userId);
+        ViewBag.Categories = await _categories.GetAllAsync(await TaxonomyOwnerAsync(userId));
+        ViewBag.Tags = await _tags.GetAllAsync(await TaxonomyOwnerAsync(userId));
         CustomFieldsEditor.Show(ViewData, await CustomFieldDefinitionsAsync(), new Dictionary<string, string>());
         ViewBag.DisplayTimeZone = await DisplayTimeZoneAsync();   // the schedule field compares with "now" in the site's zone
         return View(new Post { EditorMode = EditorModes.Normalize(mode) });
@@ -153,6 +150,37 @@ public class PostsController : Controller
         if (result.Errors.Count == 0) return true;
         ModelState.AddModelError("", "Some custom fields need attention. Correct them under Custom fields and save again.");
         return false;
+    }
+
+    /// <summary>
+    /// The editor again after a save was refused, with everything the author had chosen still in place. It used to
+    /// come back with the categories unticked, the tags gone and the schedule shifted (the time had already been
+    /// converted to UTC), so saving a second time stripped the post's categories and tags without a word.
+    /// </summary>
+    private async Task<IActionResult> EditorAfterRefusalAsync(Post post, Guid userId, List<Guid>? categoryIds, string? tagNames)
+    {
+        ViewBag.Categories = await _categories.GetAllAsync(await TaxonomyOwnerAsync(userId));
+        ViewBag.Tags = await _tags.GetAllAsync(await TaxonomyOwnerAsync(userId));
+        ViewBag.SelectedCategoryIds = categoryIds ?? new List<Guid>();
+        ViewBag.SelectedTagNames = string.Join(", ", (tagNames ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).Where(t => t.Length > 0));
+        var displayZone = await DisplayTimeZoneAsync();
+        ViewBag.DisplayTimeZone = displayZone;
+        // NormaliseScheduleAsync turned the typed time into UTC for storage; the editor shows the site's zone.
+        if (post.ScheduledAt.HasValue) post.ScheduledAt = TimeZoneHelper.ToDisplay(post.ScheduledAt.Value, displayZone);
+        if (post.Id != Guid.Empty)
+        {
+            try { ViewBag.PostNotes = await HttpContext.RequestServices.GetRequiredService<IPostNoteRepository>().ListAsync(post.Id); } catch { ViewBag.PostNotes = null; }
+        }
+        return View(post);
+    }
+
+    /// <summary>A refused save says why at the field it concerns, in the author's words, as well as in the banner.</summary>
+    private void AddSaveError(string error)
+    {
+        if (error.Contains("slug", StringComparison.OrdinalIgnoreCase))
+            ModelState.AddModelError("Slug", "Another post already uses this address. Choose a different one.");
+        else
+            ModelState.AddModelError("", error);
     }
 
     [HttpPost("create")]
@@ -179,23 +207,18 @@ public class PostsController : Controller
         ApplyEditorMode(post, post.EditorMode);
 
         if (!await ApplyCustomFieldsAsync(post, cf, null))
-        {
-            ViewBag.Categories = await _categories.GetAllAsync(userId);
-            ViewBag.Tags = await _tags.GetAllAsync(userId);
-            return View(post);
-        }
+            return await EditorAfterRefusalAsync(post, userId, categoryIds, tagNames);
 
         var tags = (tagNames ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
                                    .Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
 
         post.Visibility = Blog.Core.Services.PostVisibility.Normalize(post.Visibility);
-        var (id, error) = await _postService.CreatePostAsync(post, categoryIds, tags, userId, userEmail);
+        if (Blog.Web.Services.ContentTrust.Apply(User, post)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
+        var (id, error) = await _postService.CreatePostAsync(post, categoryIds, tags, await TaxonomyOwnerAsync(userId), userEmail);
         if (error != null)
         {
-            ModelState.AddModelError("", error);
-            ViewBag.Categories = await _categories.GetAllAsync(userId);
-            ViewBag.Tags = await _tags.GetAllAsync(userId);
-            return View(post);
+            AddSaveError(error);
+            return await EditorAfterRefusalAsync(post, userId, categoryIds, tagNames);
         }
 
         post.Id = id;
@@ -296,8 +319,9 @@ public class PostsController : Controller
         if (source.AuthorId != userId && !(User.IsInRole("Admin") || User.IsInRole("Editor"))) return Forbid();
 
         var copy = ContentCopy.Of(source, userId);
+        if (Blog.Web.Services.ContentTrust.Apply(User, copy)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
         var (newId, error) = await _postService.CreatePostAsync(copy, source.Categories.Select(c => c.Id).ToList(),
-            source.Tags.Select(t => t.Name).ToList(), userId, User.FindFirstValue(ClaimTypes.Email) ?? "");
+            source.Tags.Select(t => t.Name).ToList(), await TaxonomyOwnerAsync(userId), User.FindFirstValue(ClaimTypes.Email) ?? "");
         if (error is not null)
         {
             TempData["Error"] = $"The post was not copied: {error}";
@@ -326,8 +350,8 @@ public class PostsController : Controller
             return Forbid();
         }
 
-        ViewBag.Categories = await _categories.GetAllAsync(userId);
-        ViewBag.Tags = await _tags.GetAllAsync(userId);
+        ViewBag.Categories = await _categories.GetAllAsync(await TaxonomyOwnerAsync(userId));
+        ViewBag.Tags = await _tags.GetAllAsync(await TaxonomyOwnerAsync(userId));
         ViewBag.SelectedCategoryIds = post.Categories.Select(c => c.Id).ToList();
         ViewBag.SelectedTagNames = string.Join(", ", post.Tags.Select(t => t.Name));
         // Notes for the people working on this post; a problem reading them must not stop the editor opening.
@@ -367,23 +391,18 @@ public class PostsController : Controller
         ApplyEditorMode(post, existingPost.EditorMode);
 
         if (!await ApplyCustomFieldsAsync(post, cf, existingPost.CustomFieldsJson))
-        {
-            ViewBag.Categories = await _categories.GetAllAsync(userId);
-            ViewBag.Tags = await _tags.GetAllAsync(userId);
-            return View(post);
-        }
+            return await EditorAfterRefusalAsync(post, userId, categoryIds, tagNames);
 
         var tags = (tagNames ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
                                    .Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
 
         post.Visibility = Blog.Core.Services.PostVisibility.Normalize(post.Visibility);
-        var error = await _postService.UpdatePostAsync(post, categoryIds, tags, userId, userEmail);
+        if (Blog.Web.Services.ContentTrust.Apply(User, post)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
+        var error = await _postService.UpdatePostAsync(post, categoryIds, tags, await TaxonomyOwnerAsync(userId), userEmail);
         if (error != null)
         {
-            ModelState.AddModelError("", error);
-            ViewBag.Categories = await _categories.GetAllAsync(userId);
-            ViewBag.Tags = await _tags.GetAllAsync(userId);
-            return View(post);
+            AddSaveError(error);
+            return await EditorAfterRefusalAsync(post, userId, categoryIds, tagNames);
         }
         // The generated social card carries the title; drop the cached PNG so the next request rebuilds it.
         Blog.Web.Services.OgImageCache.Invalidate(_env, post.Slug);
@@ -407,7 +426,7 @@ public class PostsController : Controller
         await _revisions.RecordAsync(post,
             post.Status == PostStatus.Published ? "Published" : post.Status == PostStatus.Scheduled ? "Scheduled"
             : post.Status == PostStatus.InReview ? "Submitted for review" : "Saved", User);
-        await PingIndexNowAsync(id);
+        await PingIndexNowAsync(id, existingPost);
 
         TempData["Success"] = decision.Notice
             ?? (post.Status == PostStatus.Scheduled ? "Post scheduled."
@@ -518,6 +537,7 @@ public class PostsController : Controller
             post.Markdown = html;
         }
         ApplyEditorMode(post, target);
+        if (Blog.Web.Services.ContentTrust.Apply(User, post)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
         await _posts.UpdateAsync(post);
         await _audit.LogAsync(AuditActions.PostUpdated, "Post", id.ToString(), post.Title,
             newValues: target == EditorModes.Markdown ? "Editor: switched to Markdown" : "Editor: switched to the visual editor");
@@ -532,11 +552,24 @@ public class PostsController : Controller
     /// the two-in / two-out minimum. Loaded into the editor sidebar on demand — the corpus scan is
     /// not worth doing on every page load.
     /// </summary>
+    // The editor's side panels follow the editor: the post's own writer, an Editor or an Admin. They were open to any
+    // account that can edit posts, so a Contributor could read another writer's Search Console figures by id.
+    /// <summary>
+    /// Whose categories and tags the editor offers and new tags are filed under: the site owner on a self-hosted
+    /// site (one shared set for every writer), the writer themselves in cloud mode (SiteScopeRules).
+    /// </summary>
+    private Task<Guid> TaxonomyOwnerAsync(Guid userId) =>
+        HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(userId);
+
+    private bool MayOpen(Post post) =>
+        post.AuthorId == Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!) || User.IsInRole("Admin") || User.IsInRole("Editor");
+
     [HttpGet("link-suggestions/{id:guid}")]
     public async Task<IActionResult> LinkSuggestions(Guid id)
     {
         var post = await _posts.GetByIdAsync(id, null);
         if (post is null) return NotFound();
+        if (!MayOpen(post)) return Forbid();
 
         var ownerId = _tenantContext.IsCloudMode && _tenantContext.IsResolved ? _tenantContext.UserId : (Guid?)null;
         var candidates = await _links.GetCandidatesAsync(ownerId);
@@ -580,7 +613,7 @@ public class PostsController : Controller
 
         int done = 0, refused = 0;
         var publishedUrls = new List<string>();
-        Tag? tagEntity = action == "tag" ? await _tags.GetOrCreateAsync(tag, userId) : null;
+        Tag? tagEntity = action == "tag" ? await _tags.GetOrCreateAsync(tag, await TaxonomyOwnerAsync(userId)) : null;
 
         foreach (var id in ids)
         {
@@ -600,7 +633,7 @@ public class PostsController : Controller
                     await _audit.LogAsync(AuditActions.PostPublished, "Post", id.ToString(), post.Title + " (bulk)");
                     if (EditorialWorkflow.IsInWorkflow(before.Status)) await _posts.SetWorkflowAsync(id, PostStatus.Published, null, null, null);
                     await _webhooks.PostSavedAsync(HttpContext, before, post);
-                    if (!string.IsNullOrEmpty(post.Slug)) publishedUrls.Add($"{Request.Scheme}://{Request.Host}/{post.Slug}");
+                    if (!string.IsNullOrEmpty(post.Slug)) publishedUrls.Add($"{_indexNow.SiteOrigin(HttpContext)}/{post.Slug}");
                     done++;
                     break;
                 case "draft":
@@ -672,6 +705,7 @@ public class PostsController : Controller
     {
         var post = await _posts.GetByIdAsync(id, null);
         if (post is null) return NotFound();
+        if (!MayOpen(post)) return Forbid();
 
         var ownerId = await _search.ResolveOwnerAsync();
         var (state, summary, queries) = await _search.GetForSlugAsync(ownerId, post.Slug ?? string.Empty);

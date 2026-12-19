@@ -54,7 +54,7 @@ public class PostsApiController : ControllerBase
     {
         var result = await _posts.GetPostsAsync(new PostFilter
         {
-            Status = PostStatus.Published, Page = page, PageSize = Math.Min(pageSize, 100),
+            Status = PostStatus.Published, Page = Math.Max(1, page), PageSize = Math.Clamp(pageSize, 1, 100),
             Search = search, CategoryId = categoryId, TagId = tagId
         });
 
@@ -134,7 +134,8 @@ public class PostsApiController : ControllerBase
         var fieldErrors = await ApplyCustomFieldsAsync(post, req.CustomFields);
         if (fieldErrors.Count > 0) return BadRequest(FieldErrors(fieldErrors));
 
-        var (id, error) = await _postService.CreatePostAsync(post, req.CategoryIds ?? new(), req.Tags ?? new(), userId, userEmail);
+        Blog.Web.Services.ContentTrust.Apply(User, post);   // a body from anyone but an administrator is cleaned before it is stored
+        var (id, error) = await _postService.CreatePostAsync(post, req.CategoryIds ?? new(), req.Tags ?? new(), await HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(userId), userEmail);
         if (error != null) return BadRequest(ApiError(400, error));
         await _audit.LogAsync(AuditActions.PostCreated, "Post", id.ToString(), post.Title, newValues: "Created through the API as a draft");
         post.Id = id;
@@ -157,7 +158,7 @@ public class PostsApiController : ControllerBase
         // has no review step, so it refuses instead of changing what readers see.
         if (IsLiveOrScheduled(existing) && !CanPublish)
             return StatusCode(403, ApiError(403, "Changing a published or scheduled post needs the publish permission."));
-        var before = new Post { Status = existing.Status, ScheduledAt = existing.ScheduledAt };
+        var before = new Post { Status = existing.Status, ScheduledAt = existing.ScheduledAt, Categories = existing.Categories.ToList(), Tags = existing.Tags.ToList() };
         var beforeSlug = existing.Slug;
 
         existing.Title = req.Title ?? existing.Title;
@@ -167,14 +168,19 @@ public class PostsApiController : ControllerBase
         var fieldErrors = await ApplyCustomFieldsAsync(existing, req.CustomFields);
         if (fieldErrors.Count > 0) return BadRequest(FieldErrors(fieldErrors));
 
-        var error = await _postService.UpdatePostAsync(existing, req.CategoryIds ?? new(), req.Tags ?? new(), userId, userEmail);
+        // Only what is sent changes: a list left out keeps the post's own (an empty list still clears it). Reading an
+        // omitted list as empty used to strip every category and tag from a post whose title alone was updated.
+        var categoryIds = req.CategoryIds ?? before.Categories.Select(c => c.Id).ToList();
+        var tagNames = req.Tags ?? before.Tags.Select(t => t.Name).ToList();
+        Blog.Web.Services.ContentTrust.Apply(User, existing);   // a body from anyone but an administrator is cleaned before it is stored
+        var error = await _postService.UpdatePostAsync(existing, categoryIds, tagNames, await HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(userId), userEmail);
         if (error != null) return BadRequest(ApiError(400, error));
 
         await _audit.LogAsync(AuditActions.PostUpdated, "Post", id.ToString(), existing.Title, newValues: "Updated through the API");
         await _revisions.RecordAsync(existing, "Saved", User);
         Blog.Web.Services.OgImageCache.Invalidate(_env, existing.Slug);
         if (!string.Equals(beforeSlug, existing.Slug, StringComparison.OrdinalIgnoreCase)) Blog.Web.Services.OgImageCache.Invalidate(_env, beforeSlug);
-        if (existing.Status == PostStatus.Published) await _indexNow.SubmitAsync($"{Request.Scheme}://{Request.Host}/{existing.Slug}");
+        if (existing.Status == PostStatus.Published) await _indexNow.SubmitPostAsync(_indexNow.SiteOrigin(HttpContext), await _posts.GetByIdAsync(id) ?? existing, before);
         await _webhooks.PostSavedAsync(HttpContext, before, existing);
         return Ok(new { data = "Updated." });
     }
@@ -205,7 +211,7 @@ public class PostsApiController : ControllerBase
         if (afterPost is not null)
         {
             await _revisions.RecordAsync(afterPost, "Published", User);
-            await _indexNow.SubmitAsync($"{Request.Scheme}://{Request.Host}/{afterPost.Slug}");
+            await _indexNow.SubmitPostAsync(_indexNow.SiteOrigin(HttpContext), afterPost);
         }
         if (afterPost is not null)
             await _webhooks.PostSavedAsync(HttpContext, beforePost is null ? null : new Post { Status = beforePost.Status, ScheduledAt = beforePost.ScheduledAt }, afterPost);

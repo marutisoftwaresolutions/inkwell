@@ -30,10 +30,14 @@
     .bento-cell img   { position:absolute;inset:0;width:100%;height:100%;object-fit:cover; }
     .bento-overlay    { position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.7) 0%,rgba(0,0,0,.15) 60%,transparent 100%); }
     .bento-text       { position:absolute;bottom:0;left:0;right:0;padding:14px 16px; }
-    .bento-eyebrow    { font-family:var(--sans);font-size:9px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,.75);display:block;margin-bottom:4px; }
-    .bento-title-lg   { font-family:var(--serif);font-size:clamp(1.125rem,2.5vw,1.75rem);font-weight:700;line-height:1.2;color:#fff;margin:0; }
-    .bento-title-sm   { font-family:var(--serif);font-size:.9375rem;font-weight:700;line-height:1.25;color:#fff;margin:0; }
-    .bento-title-xs   { font-family:var(--sans);font-size:.8125rem;font-weight:600;line-height:1.3;color:#fff;margin:0; }
+    .inkwell-root .bento-eyebrow    { font-family:var(--sans);font-size:9px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:rgba(255,255,255,.75);display:block;margin-bottom:4px; }
+    /* Scoped under .inkwell-root so they outrank the site-wide heading rule (.inkwell-root h2), which painted
+       the titles in the page text colour and heading size on the photo. Capped at three lines so a long title
+       cannot push the category label out of a small tile. */
+    .inkwell-root .bento-title-lg, .inkwell-root .bento-title-sm, .inkwell-root .bento-title-xs { color:#fff; letter-spacing:normal; text-wrap:pretty; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; }
+    .inkwell-root .bento-title-lg   { font-family:var(--serif);font-size:clamp(1.125rem,2.5vw,1.75rem);font-weight:700;line-height:1.2;color:#fff;margin:0; }
+    .inkwell-root .bento-title-sm   { font-family:var(--serif);font-size:.9375rem;font-weight:700;line-height:1.25;color:#fff;margin:0; }
+    .inkwell-root .bento-title-xs   { font-family:var(--sans);font-size:.8125rem;font-weight:600;line-height:1.3;color:#fff;margin:0; }
     @@media (max-width: 640px) {
         .bento-grid { grid-template-columns: 1fr; grid-auto-rows: auto; }
         .bento-cell-wide, .bento-cell-half, .bento-cell-third { grid-column: span 1; grid-row: span 1; min-height: 200px; }

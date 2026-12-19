@@ -6,20 +6,20 @@
 @* MODERN (Professional) — sharp single bar, solid primary left border accent, no rounded, no gradients *@
 <header x-data="{ mobileOpen: false }"
         class="sticky top-0 z-50 w-full border-b border-s-4"
-        style="background: var(--background); border-bottom-color: var(--border); border-inline-start-color: var(--primary);">
+        style="background: var(--bg); border-bottom-color: var(--border); border-inline-start-color: var(--link);">
 
     <div class="container xl:max-w-6xl mx-auto px-4">
         <div class="flex items-center justify-between" style="height: 4rem;">
 
             @* Left: Site name *@
             <a href="/" class="flex flex-col leading-none hover:opacity-70 transition-opacity shrink-0">
-                <span class="text-xl font-bold tracking-tight" style="color: var(--foreground); font-family: var(--font-sans);">
+                <span class="text-xl font-bold tracking-tight" style="color: var(--fg); font-family: var(--font-sans);">
                     @Model.SiteName.ToUpper()
                 </span>
                 @if (!string.IsNullOrEmpty(Model.Tagline))
                 {
                     <span class="text-[10px] uppercase tracking-[0.18em] font-medium mt-0.5 hidden md:block"
-                          style="color: var(--muted-foreground);">@Model.Tagline</span>
+                          style="color: var(--fg-meta);">@Model.Tagline</span>
                 }
             </a>
 
@@ -27,7 +27,7 @@
             @if (!string.IsNullOrEmpty(Model.SiteLogoUrl))
             {
                 <a href="/" class="absolute left-1/2 -translate-x-1/2 hidden md:flex">
-                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="h-9 w-auto object-contain" />
+                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="ink-logo h-9 w-auto object-contain" />
                 </a>
             }
 
@@ -38,7 +38,7 @@
                 <div class="relative" x-data="{ pagesOpen: false }">
                     <button @@click="pagesOpen = !pagesOpen" @@click.outside="pagesOpen = false"
                             class="w-10 h-10 flex items-center justify-center border-s hover:opacity-60 transition-opacity"
-                            style="border-color: var(--border); color: var(--foreground);"
+                            style="border-color: var(--border); color: var(--fg);"
                             title="Pages">
                         <i class="bi bi-layout-text-sidebar text-base"></i>
                     </button>
@@ -49,15 +49,15 @@
                          x-transition:leave="transition ease-in duration-100"
                          x-transition:leave-start="opacity-100"
                          x-transition:leave-end="opacity-0"
-                         style="display:none; background: var(--card); border-color: var(--border); border-top: 3px solid var(--primary);"
+                         style="display:none; background: var(--surface); border-color: var(--border); border-top: 3px solid var(--link);"
                          class="absolute end-0 top-full min-w-52 border shadow-lg z-50">
-                        <a href="/" class="flex items-center gap-3 px-4 py-3.5 text-sm font-semibold hover:opacity-60 border-b" style="border-color: var(--border); color: var(--foreground);">
-                            <i class="bi bi-house text-xs" style="color: var(--primary);"></i> Home
+                        <a href="/" class="flex items-center gap-3 px-4 py-3.5 text-sm font-semibold hover:opacity-60 border-b" style="border-color: var(--border); color: var(--fg);">
+                            <i class="bi bi-house text-xs" style="color: var(--link);"></i> Home
                         </a>
                         @foreach (var navPage in sortedPages)
                         {
-                            <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="flex items-center gap-3 px-4 py-3 text-sm font-medium hover:opacity-60 border-b" style="border-color: var(--border); color: var(--foreground);">
-                                <i class="bi bi-chevron-right text-xs" style="color: var(--muted-foreground);"></i> @if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title
+                            <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="flex items-center gap-3 px-4 py-3 text-sm font-medium hover:opacity-60 border-b" style="border-color: var(--border); color: var(--fg);">
+                                <i class="bi bi-chevron-right text-xs" style="color: var(--fg-meta);"></i> @if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title
                             </a>
                         }
                     </div>
@@ -69,7 +69,7 @@
                 {
                     <a href="/admin/dashboard"
                        class="hidden md:flex items-center px-5 h-10 text-xs font-bold uppercase tracking-widest border-s hover:opacity-80 transition-opacity"
-                       style="border-color: var(--primary); background: var(--primary); color: var(--primary-foreground);">
+                       style="border-color: var(--link); background: var(--fg); color: var(--bg);">
                         Dashboard
                     </a>
                 }
@@ -77,7 +77,7 @@
                 @* Mobile *@
                 <button @@click="mobileOpen = !mobileOpen" :aria-expanded="mobileOpen" aria-label="Open menu"
                         class="md:hidden w-10 h-10 flex items-center justify-center border-s"
-                        style="border-color: var(--border); color: var(--foreground);">
+                        style="border-color: var(--border); color: var(--fg);">
                     <i class="bi bi-list text-xl" aria-hidden="true"></i>
                 </button>
             </div>
@@ -85,16 +85,16 @@
     </div>
 
     @* Mobile dropdown *@
-    <div x-show="mobileOpen" x-transition class="md:hidden border-t" style="background: var(--background); border-color: var(--border);">
+    <div x-show="mobileOpen" x-transition class="md:hidden border-t" style="background: var(--bg); border-color: var(--border);">
         <div class="px-4 py-3 flex flex-col gap-0">
-            <a href="/" class="py-3 text-sm font-semibold border-b hover:opacity-60" style="border-color: var(--border); color: var(--foreground);">Home</a>
+            <a href="/" class="py-3 text-sm font-semibold border-b hover:opacity-60" style="border-color: var(--border); color: var(--fg);">Home</a>
             @foreach (var navPage in sortedPages)
             {
-                <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="py-3 text-sm border-b hover:opacity-60" style="border-color: var(--border); color: var(--foreground);">@if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title</a>
+                <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)" class="py-3 text-sm border-b hover:opacity-60" style="border-color: var(--border); color: var(--fg);">@if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title</a>
             }
             @if (User.Identity != null && User.Identity.IsAuthenticated)
             {
-                <a href="/admin/dashboard" class="mt-2 py-2.5 text-sm font-bold uppercase tracking-wider text-center" style="background: var(--primary); color: var(--primary-foreground);">Dashboard</a>
+                <a href="/admin/dashboard" class="mt-2 py-2.5 text-sm font-bold uppercase tracking-wider text-center" style="background: var(--fg); color: var(--bg);">Dashboard</a>
             }
         </div>
     </div>

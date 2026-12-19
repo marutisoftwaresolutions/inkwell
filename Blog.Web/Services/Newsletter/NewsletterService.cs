@@ -31,14 +31,15 @@ public sealed class NewsletterService
         _config = config;
     }
 
-    /// <summary>The site's public address: the configured canonical host, else the address this request came in on.</summary>
-    public string SiteUrl(HttpContext context)
-    {
-        var canonical = _config["CanonicalHost"];
-        return !string.IsNullOrWhiteSpace(canonical)
-            ? "https://" + canonical.Trim().TrimEnd('/')
-            : $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
-    }
+    /// <summary>
+    /// The site's public address for links in a newsletter: the address the site has been told is its own
+    /// (<see cref="SiteOrigin"/>), else the address this request came in on. The fallback is acceptable here and
+    /// nowhere else that mail is sent: every caller is an Admin-only Desk action, so the request is a signed-in
+    /// administrator's own browser, not an anonymous sender who picks the Host header (EmailLinkOriginTests
+    /// names this file as the one exception and checks the callers).
+    /// </summary>
+    public string SiteUrl(HttpContext context) =>
+        SiteOrigin.For(context) ?? $"{context.Request.Scheme}://{context.Request.Host}{context.Request.PathBase}";
 
     public async Task<IReadOnlyList<Post>> FeaturedPostsAsync(NewsletterIssue issue)
     {

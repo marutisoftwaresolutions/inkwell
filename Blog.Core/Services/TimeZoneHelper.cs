@@ -70,9 +70,23 @@ public static class TimeZoneHelper
         utc is null ? null : ToDisplay(utc.Value, timeZoneId);
 
     /// <summary>A wall-clock time the operator typed in their zone, as the UTC instant storage wants.</summary>
+    /// <remarks>
+    /// A time that does not exist on the clocks (inside the hour skipped when daylight saving starts, such as
+    /// 02:30 on the spring-forward night) is read with the offset in force just before the jump, so it lands
+    /// the same distance past the gap (02:30 becomes 03:30). Previously it threw and the save failed with a 500.
+    /// A repeated time (the autumn hour) keeps .NET's choice, the standard-time reading.
+    /// </remarks>
     public static DateTime FromDisplay(DateTime local, string? timeZoneId)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        return TimeZoneInfo.ConvertTimeToUtc(unspecified, Resolve(timeZoneId));
+        var zone = Resolve(timeZoneId);
+        if (!zone.IsInvalidTime(unspecified))
+            return TimeZoneInfo.ConvertTimeToUtc(unspecified, zone);
+
+        // Walk back to the last valid wall-clock time before the gap and use its offset.
+        var probe = unspecified;
+        for (var i = 0; i < 96 && zone.IsInvalidTime(probe); i++) probe = probe.AddMinutes(-15);
+        var offsetBefore = zone.GetUtcOffset(probe);
+        return DateTime.SpecifyKind(unspecified - offsetBefore, DateTimeKind.Utc);
     }
 }

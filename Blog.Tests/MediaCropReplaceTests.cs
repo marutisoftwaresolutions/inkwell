@@ -10,8 +10,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using SkiaSharp;
 using Xunit;
 
 namespace Blog.Tests;
@@ -148,9 +147,7 @@ public class MediaCropReplaceTests : IClassFixture<WebApplicationFactory<Program
             }
 
             // A picture, or a page dressed up with a .pdf name, does not replace a PDF.
-            using var png = new MemoryStream();
-            using (var picture = new Image<Rgba32>(20, 20)) await picture.SaveAsPngAsync(png);
-            await client.PostAsync($"/admin/media/details/{id}/replace", Form(png.ToArray(), "image/png", "sneaky.pdf"));
+            await client.PostAsync($"/admin/media/details/{id}/replace", Form(TestPictures.Png(20, 20), "image/png", "sneaky.pdf"));
             await client.PostAsync($"/admin/media/details/{id}/replace", Form("<html>"u8.ToArray(), "text/html", "page.pdf"));
             Assert.Equal("%PDF-1.4 old", await File.ReadAllTextAsync(onDisk));
 
@@ -200,8 +197,7 @@ public class MediaCropReplaceTests : IClassFixture<WebApplicationFactory<Program
         var url = $"/uploads/{subdir}/original.webp";
         try
         {
-            using (var picture = new Image<Rgba32>(400, 300, new Rgba32(200, 30, 30)))
-                await picture.SaveAsWebpAsync(Path.Combine(dirOnDisk, "original.webp"));
+            await File.WriteAllBytesAsync(Path.Combine(dirOnDisk, "original.webp"), TestPictures.Webp(400, 300, new SKColor(200, 30, 30)));
             var id = await media.CreateAsync(new Blog.Core.Domain.Media
             {
                 FileName = "original.webp", OriginalFileName = "zz " + tag + ".webp", FilePath = url, Url = url,
@@ -240,10 +236,9 @@ public class MediaCropReplaceTests : IClassFixture<WebApplicationFactory<Program
             Assert.Equal(countBefore, await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Media WHERE Url LIKE @p", new { p = $"/uploads/{subdir}/%" }));
 
             // Replace: same address, new picture, new dimensions recorded.
-            using var png = new MemoryStream();
-            using (var replacement = new Image<Rgba32>(120, 80, new Rgba32(20, 20, 220))) await replacement.SaveAsPngAsync(png);
+            var png = TestPictures.Png(120, 80, new SKColor(20, 20, 220));
             using var form = new MultipartFormDataContent { { new StringContent(token), "__RequestVerificationToken" } };
-            var filePart = new ByteArrayContent(png.ToArray());
+            var filePart = new ByteArrayContent(png);
             filePart.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
             form.Add(filePart, "file", "new.png");
             Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync($"/admin/media/details/{id}/replace", form)).StatusCode);
@@ -251,8 +246,9 @@ public class MediaCropReplaceTests : IClassFixture<WebApplicationFactory<Program
             var after = (await media.GetByIdAsync(id, me))!;
             Assert.Equal(url, after.Url);
             Assert.Equal((120, 80), (after.Width, after.Height));
-            using (var stored = await Image.LoadAsync(Path.Combine(dirOnDisk, "original.webp")))
-                Assert.Equal((120, 80), (stored.Width, stored.Height));                 // still a WebP at the same address
+            var storedBytes = await File.ReadAllBytesAsync(Path.Combine(dirOnDisk, "original.webp"));
+            Assert.Equal(Blog.Web.Services.Imaging.PictureFormat.Webp, Blog.Web.Services.Imaging.ImageEngine.Sniff(storedBytes));   // still a WebP at the same address
+            Assert.Equal((120, 80), TestPictures.Size(storedBytes));
             Assert.Equal("A red rectangle", after.AltText);
 
             // A file of another kind is refused and the picture stays.
@@ -261,8 +257,7 @@ public class MediaCropReplaceTests : IClassFixture<WebApplicationFactory<Program
             pdf.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
             wrong.Add(pdf, "file", "doc.pdf");
             await client.PostAsync($"/admin/media/details/{id}/replace", wrong);
-            using (var stored = await Image.LoadAsync(Path.Combine(dirOnDisk, "original.webp")))
-                Assert.Equal((120, 80), (stored.Width, stored.Height));
+            Assert.Equal((120, 80), TestPictures.Size(Path.Combine(dirOnDisk, "original.webp")));
             Assert.False(File.Exists(Path.Combine(dirOnDisk, "original.webp.replacing")));
         }
         finally

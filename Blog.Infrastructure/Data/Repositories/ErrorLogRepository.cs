@@ -44,6 +44,63 @@ public class ErrorLogRepository : IErrorLogRepository
         return string.Equals(action, "INSERT", StringComparison.OrdinalIgnoreCase);
     }
 
+    public async Task<int> RecordBatchAsync(IReadOnlyList<ErrorLogBatchItem> items)
+    {
+        if (items.Count == 0) return 0;
+        using var conn = _ctx.CreateConnection();
+        var created = 0;
+        foreach (var item in items)
+        {
+            var e = item.Entry;
+            var action = await conn.ExecuteScalarAsync<string>(@"
+                MERGE ErrorLogs AS t
+                USING (SELECT @Fingerprint AS Fingerprint) AS s ON t.Fingerprint = s.Fingerprint
+                WHEN MATCHED THEN UPDATE SET
+                    OccurrenceCount = t.OccurrenceCount + @Count,
+                    LastSeenAt      = CASE WHEN @LastSeen > t.LastSeenAt THEN @LastSeen ELSE t.LastSeenAt END,
+                    Method          = @Method,
+                    Path            = @Path,
+                    Message         = @Message,
+                    StackTrace      = @StackTrace,
+                    UserAgent       = @UserAgent,
+                    Referer         = @Referer,
+                    LastIpAddress   = @LastIpAddress
+                WHEN NOT MATCHED THEN INSERT
+                    (Fingerprint, StatusCode, Method, Path, ExceptionType, Message, StackTrace,
+                     UserAgent, Referer, LastIpAddress, OccurrenceCount, FirstSeenAt, LastSeenAt)
+                VALUES
+                    (@Fingerprint, @StatusCode, @Method, @Path, @ExceptionType, @Message, @StackTrace,
+                     @UserAgent, @Referer, @LastIpAddress, @Count, @FirstSeen, @LastSeen)
+                OUTPUT $action;",
+                new
+                {
+                    e.Fingerprint, e.StatusCode, e.Method, e.Path, e.ExceptionType,
+                    e.Message, e.StackTrace, e.UserAgent, e.Referer, e.LastIpAddress,
+                    Count = Math.Max(1, item.Count), FirstSeen = item.FirstSeenUtc, LastSeen = item.LastSeenUtc
+                });
+            if (string.Equals(action, "INSERT", StringComparison.OrdinalIgnoreCase)) created++;
+        }
+        return created;
+    }
+
+    /// <summary>Rows per delete: each is a short transaction, so recording errors is never held up for long.</summary>
+    private const int PruneBatch = 5_000;
+
+    public async Task<int> PruneAsync(DateTime lastSeenBeforeUtc, TimeSpan budget)
+    {
+        using var conn = _ctx.CreateConnection();
+        var stopAt = DateTime.UtcNow + budget;
+        var removed = 0;
+        int batch;
+        do
+        {
+            batch = await conn.ExecuteAsync("DELETE TOP (@Batch) FROM ErrorLogs WHERE LastSeenAt < @Cutoff",
+                new { Batch = PruneBatch, Cutoff = lastSeenBeforeUtc }, commandTimeout: 120);
+            removed += batch;
+        } while (batch == PruneBatch && DateTime.UtcNow < stopAt);
+        return removed;
+    }
+
     public async Task<(IReadOnlyList<ErrorLog> Items, int Total)> GetPagedAsync(
         int page, int pageSize, int? statusCode, string? search)
     {

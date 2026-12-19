@@ -68,6 +68,8 @@ public class CrawlControlTests : IClassFixture<WebApplicationFactory<Program>>
     [InlineData("CCBot")]
     [InlineData("Bytespider")]
     [InlineData("omgili")]
+    [InlineData("MistralAI-Training")]
+    [InlineData("Meta-ExternalAds")]
     public void Scrapers_are_refused_everything(string bot) =>
         Assert.False(Robots_IsAllowed(Robots, bot, "/best-optical-software-2026"));
 

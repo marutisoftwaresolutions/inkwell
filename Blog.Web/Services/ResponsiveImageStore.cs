@@ -1,8 +1,6 @@
 using System.Collections.Concurrent;
 using Blog.Core.Services;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
+using Blog.Web.Services.Imaging;
 using ImageInfo = Blog.Core.Services.ImageInfo;
 
 namespace Blog.Web.Services;
@@ -62,10 +60,14 @@ public sealed class ResponsiveImageStore
             var file = FileOf(uploadPath);
             if (file is not null && File.Exists(file))
             {
-                var meta = Image.Identify(file);   // reads the header only
-                var variants = ResponsiveImages.WidthsFor(meta.Width)
-                    .Where(w => FileOf(ResponsiveImages.VariantPath(uploadPath, w)) is { } v && File.Exists(v)).ToList();
-                info = new ImageInfo(meta.Width, meta.Height, variants);
+                var meta = ImageEngine.Identify(file);   // reads the header only
+                if (meta is not null)
+                {
+                    var variants = ResponsiveImages.WidthsFor(meta.Width)
+                        .Where(w => FileOf(ResponsiveImages.VariantPath(uploadPath, w)) is { } v && File.Exists(v)).ToList();
+                    info = new ImageInfo(meta.Width, meta.Height, variants);
+                    if (meta.Frames > 1) _animated[uploadPath] = true; else _animated.TryRemove(uploadPath, out _);
+                }
             }
         }
         catch (Exception ex) { _log.LogDebug(ex, "Image {Path} could not be described.", uploadPath); }
@@ -75,12 +77,17 @@ public sealed class ResponsiveImageStore
 
     public void Forget(string uploadPath) => _cache.TryRemove(uploadPath, out _);
 
+    // Animated pictures (an animated WebP) get no narrower copies: a copy would hold only the first frame, and the
+    // srcset would then show a still picture in place of the animation.
+    private readonly ConcurrentDictionary<string, bool> _animated = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>The copies this image should have but does not. Empty for anything that is not a source image.</summary>
     public IReadOnlyList<int> MissingWidths(string uploadPath, bool fresh = false)
     {
         if (fresh) Forget(uploadPath);
         var info = Describe(uploadPath);
-        return info is null ? Array.Empty<int>() : ResponsiveImages.WidthsFor(info.Width).Except(info.Variants).ToList();
+        if (info is null || _animated.ContainsKey(uploadPath)) return Array.Empty<int>();
+        return ResponsiveImages.WidthsFor(info.Width).Except(info.Variants).ToList();
     }
 
     /// <summary>Makes the missing copies of one upload. Returns how many were written; never throws.</summary>
@@ -93,20 +100,20 @@ public sealed class ResponsiveImageStore
         {
             var file = FileOf(uploadPath)!;
             ImageGuard.Check(file);   // an oversized picture already on disk gets no copies instead of a huge decode
-            using var image = await Image.LoadAsync(file, ct);
+            using var image = ImageEngine.Decode(file);
             foreach (var width in missing.OrderByDescending(w => w))
             {
                 var target = FileOf(ResponsiveImages.VariantPath(uploadPath, width));
                 if (target is null) continue;
-                using var copy = image.Clone(x => x.Resize(new ResizeOptions { Size = new Size(width, 0), Mode = ResizeMode.Max }));
+                using var copy = ImageEngine.CloneResized(image, width, 0);
                 var temp = target + ".tmp";
-                await copy.SaveAsWebpAsync(temp, new WebpEncoder { Quality = 80 }, ct);
+                await ImageEngine.SaveAsync(copy, temp, PictureFormat.Webp, 80, ct);
                 File.Move(temp, target, overwrite: true);   // a half-written copy is never served
                 made++;
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch (ImageFormatException ex)
+        catch (PictureDecodeException ex)
         {
             _undecodable[uploadPath] = true;
             _log.LogWarning(ex, "Responsive copies of {Path} could not be made: the image cannot be decoded.", uploadPath);

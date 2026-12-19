@@ -75,11 +75,29 @@ public static class ThreatScorer
         "facebookexternalhit", "twitterbot", "linkedinbot", "slackbot", "discordbot", "telegrambot"
     ];
 
+    // Every crawler the visit report can name, and every crawler robots.txt permits by name, is protected
+    // as well, taken from those two lists so the three can no longer drift apart. Until 2026-11-29 this
+    // list was kept by hand and was shorter: Perplexity-User, Meta-ExternalAgent, FacebookBot,
+    // Claude-User and others were named in the report and permitted in robots.txt, yet a few dead links
+    // could get a real one blocked. The scrapers robots.txt refuses outright are left out on purpose:
+    // a crawler the site has told to stay away earns no protection by coming anyway. The one exception is
+    // CCBot, which is on the hand list above and stays protected (owner decision 2026-11-29).
+    private static readonly string[] _allProtected = _protectedCrawlers
+        .Concat(Blog.Core.Services.CrawlerIdentifier.Known.Select(c => c.Name)
+            .Concat(Blog.Core.Services.SeoDocuments.AllowedCrawlers)
+            .Where(name => !Blog.Core.Services.SeoDocuments.BlockedCrawlers.Contains(name, StringComparer.OrdinalIgnoreCase)))
+        .Select(name => name.ToLowerInvariant())
+        .Distinct(StringComparer.Ordinal)
+        .ToArray();
+
+    /// <summary>The lower-case tokens that mark a protected crawler; exposed so a test can hold the lists together.</summary>
+    public static IReadOnlyList<string> ProtectedCrawlerTokens => _allProtected;
+
     public static bool IsProtectedCrawler(string? userAgent)
     {
         if (string.IsNullOrWhiteSpace(userAgent)) return false;
         var ua = userAgent.ToLowerInvariant();
-        foreach (var token in _protectedCrawlers)
+        foreach (var token in _allProtected)
             if (ua.Contains(token, StringComparison.Ordinal)) return true;
         return false;
     }

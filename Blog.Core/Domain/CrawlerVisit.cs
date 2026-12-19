@@ -38,6 +38,12 @@ public class CrawlerActivity
 
     /// <summary>What the operator publishes this bot as doing; filled in from the identifier.</summary>
     public string Purpose { get; set; } = "";
+
+    /// <summary>What the crawler is for (search, AI answers, a person's request, training…); from the identifier.</summary>
+    public Blog.Core.Services.CrawlerRole Role { get; set; }
+
+    /// <summary>The operator says this agent may not follow robots.txt; from the identifier.</summary>
+    public bool MayIgnoreRobots { get; set; }
 }
 
 /// <summary>A page and how much crawler attention it drew.</summary>

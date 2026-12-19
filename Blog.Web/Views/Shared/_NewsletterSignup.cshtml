@@ -9,13 +9,13 @@
     var siteName = (string)(ViewData["SiteName"] ?? ViewBag.SiteName ?? "the blog");
     var reCaptchaSiteKey = _rcfg["ReCaptcha:SiteKey"];
 }
-<section class="my-10 rounded-2xl px-6 py-10 text-center border border-dashed" style="background: var(--muted); border-color: var(--border);">
+<section class="my-10 rounded-2xl px-6 py-10 text-center border border-dashed" style="background: var(--surface); border-color: var(--border);">
     <div id="nl-body">
         <div class="mb-1">
-            <i class="bi bi-envelope-paper text-3xl" style="color: var(--primary);"></i>
+            <i class="bi bi-envelope-paper text-3xl" style="color: var(--link);"></i>
         </div>
-        <h3 class="text-xl font-bold mb-2" style="color: var(--foreground);">Stay in the loop</h3>
-        <p class="text-sm mb-6" style="color: var(--muted-foreground);">Get new articles from @siteName in your inbox. No spam, unsubscribe any time.</p>
+        <h3 class="text-xl font-bold mb-2" style="color: var(--fg);">Stay in the loop</h3>
+        <p class="text-sm mb-6" style="color: var(--fg-meta);">Get new articles from @siteName in your inbox. No spam, unsubscribe any time.</p>
 
         <p id="nl-msg" class="text-sm mb-4" style="display:none;"></p>
 
@@ -24,13 +24,13 @@
             <div class="flex flex-col sm:flex-row gap-3">
                 <input type="text" name="name" placeholder="Your name (optional)"
                        class="flex-none sm:w-32 px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-1"
-                       style="background: var(--background); border-color: var(--border); color: var(--foreground);" />
+                       style="background: var(--bg); border-color: var(--border); color: var(--fg);" />
                 <input type="email" name="email" placeholder="your@email.com" required
                        class="flex-1 px-4 py-2.5 rounded-lg border text-sm focus:outline-none focus:ring-1"
-                       style="background: var(--background); border-color: var(--border); color: var(--foreground);" />
+                       style="background: var(--bg); border-color: var(--border); color: var(--fg);" />
                 <button id="nl-btn" type="submit"
                         class="px-5 py-2.5 rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
-                        style="background: var(--primary); color: var(--primary-foreground);">
+                        style="background: var(--fg); color: var(--bg);">
                     Subscribe
                 </button>
             </div>
@@ -41,7 +41,7 @@
                 </div>
             }
         </form>
-        <p class="text-xs mt-4" style="color: var(--muted-foreground);">We'll send a confirmation email. No spam ever.</p>
+        <p class="text-xs mt-4" style="color: var(--fg-meta);">We'll send a confirmation email. No spam ever.</p>
     </div>
 </section>
 
@@ -95,7 +95,7 @@
             if (data.success) {
                 body.innerHTML =
                     '<div style="font-size:2rem;margin-bottom:8px;">&#10003;</div>' +
-                    '<p class="text-sm font-medium" style="color:var(--foreground)">' +
+                    '<p class="text-sm font-medium" style="color:var(--fg)">' +
                     escHtml(data.message) + '</p>';
             } else {
                 showMsg(data.message, true);

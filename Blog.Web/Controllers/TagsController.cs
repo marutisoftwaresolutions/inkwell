@@ -20,10 +20,14 @@ public class TagsController : Controller
         _audit = audit;
     }
 
+    /// <summary>Categories and tags belong to the site owner on a self-hosted site (one shared set for every writer), to the account in cloud mode.</summary>
+    private Task<Guid> OwnerAsync() =>
+        HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var tags = await _tags.GetAllAsync(userId);
         ViewData["ListSearchPlaceholder"] = "Search tags";
         return View(Blog.Web.Models.ListPaging.Apply(this, tags, q, page, t => new[] { t.Name, t.Slug }));
@@ -44,7 +48,7 @@ public class TagsController : Controller
             slug = name.ToLower().Trim().Replace(" ", "-").Replace("_", "-").Replace(".", "");
         }
 
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var existing = await _tags.GetBySlugAsync(slug, userId);
         if (existing != null)
         {
@@ -69,7 +73,7 @@ public class TagsController : Controller
     [HttpGet("describe/{id}")]
     public async Task<IActionResult> Describe(Guid id, string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var tag = await _tags.GetByIdAsync(id, userId);
         if (tag is null) return NotFound();
         return View("~/Views/Shared/ArchiveDescription.cshtml", new Blog.Web.Models.ArchiveDescriptionModel(
@@ -81,7 +85,7 @@ public class TagsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Describe(Guid id, string? description, string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var tag = await _tags.GetByIdAsync(id, userId);
         if (tag is null) return NotFound();
 
@@ -109,7 +113,7 @@ public class TagsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         await _tags.DeleteAsync(id, userId);
         await _audit.LogAsync(AuditActions.TagDeleted, "Tag", id.ToString());
         TempData["Success"] = "Tag deleted.";

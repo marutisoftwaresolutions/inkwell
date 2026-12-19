@@ -3,7 +3,7 @@
 <!-- Post item -->
 <article class="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 py-8 border-b border-dashed last:border-b-0" style="border-color: var(--border);">
     <!-- Thumbnail -->
-    <div class="aspect-[120/63] overflow-hidden w-full" style="background: var(--muted);">
+    <div class="aspect-[120/63] overflow-hidden w-full" style="background: var(--surface);">
         <a href="/@Model.Slug">
             @if (!string.IsNullOrEmpty(Model.FeatureImage))
             {
@@ -11,8 +11,8 @@
             }
             else
             {
-                <div class="w-full h-full flex items-center justify-center" style="background: var(--muted);">
-                    <span class="text-4xl font-black opacity-10" style="color: var(--foreground);">@Model.Title.FirstOrDefault()</span>
+                <div class="w-full h-full flex items-center justify-center" style="background: var(--surface);">
+                    <span class="text-4xl font-black opacity-10" style="color: var(--fg);">@Model.Title.FirstOrDefault()</span>
                 </div>
             }
         </a>
@@ -24,7 +24,7 @@
         <h3 class="text-xl capitalize">
             <a href="/@Model.Slug" class="hover:opacity-70 transition-opacity">@Model.Title</a>
         </h3>
-        <div class="flex items-center gap-3 text-sm" style="color: var(--muted-foreground);">
+        <div class="flex items-center gap-3 text-sm" style="color: var(--fg-meta);">
             <!-- Author -->
             <a href="#" rel="author"><i class="bi bi-person me-1"></i>@(string.IsNullOrEmpty(Model.AuthorName) ? "Anonymous" : Model.AuthorName)</a>
             <!-- Date -->
@@ -33,14 +33,14 @@
         <!-- Description -->
         @if (!string.IsNullOrEmpty(Model.MetaDescription))
         {
-            <p class="mb-2" style="color: var(--muted-foreground);">@(Model.MetaDescription.Length > 150 ? Model.MetaDescription.Substring(0, 150) + "..." : Model.MetaDescription)</p>
+            <p class="mb-2" style="color: var(--fg-meta);">@(Model.MetaDescription.Length > 150 ? Model.MetaDescription.Substring(0, 150) + "..." : Model.MetaDescription)</p>
         }
         else if (!string.IsNullOrEmpty(Model.Plaintext))
         {
-            <p class="mb-2" style="color: var(--muted-foreground);">@(Model.Plaintext.Length > 150 ? Model.Plaintext.Substring(0, 150) + "..." : Model.Plaintext)</p>
+            <p class="mb-2" style="color: var(--fg-meta);">@(Model.Plaintext.Length > 150 ? Model.Plaintext.Substring(0, 150) + "..." : Model.Plaintext)</p>
         }
         <div class="relative">
-            <a href="/@Model.Slug" class="inline-flex py-2 px-4 border border-dashed hover:opacity-80" style="background: var(--muted); border-color: var(--border);">Read More</a>
+            <a href="/@Model.Slug" class="inline-flex py-2 px-4 border border-dashed hover:opacity-80" style="background: var(--surface); border-color: var(--border); color: var(--fg);">Read More</a>
         </div>
     </div>
 </article>

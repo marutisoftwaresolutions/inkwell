@@ -154,12 +154,20 @@ public class ReaderAccessibilityTests
     }
 
     [Fact]
-    public void Neutral_post_body_is_capped_to_the_prose_measure_but_the_header_is_not()
+    public void Neutral_post_body_is_capped_to_a_readable_measure()
     {
+        // The Neutral body shares the article column (with the title and image, so the edges line up), and
+        // that column is capped so body lines stay within ~75 characters (UI/UX rule: 60-75). At 720px the
+        // 17px serif body ran ~80 characters a line.
         var view = Web("Views/Blog/_Post_Neutral.cshtml");
-        Assert.Contains("class=\"post-prose ink-measure-prose", view);
-        Assert.Contains("<article class=\"max-w-4xl", view);
-        Assert.Contains(".ink-measure-prose", Web("wwwroot/css/inkwell.css"));
+        Assert.Contains("<article class=\"ink-post-grid\">", view);
+        var main = view[view.IndexOf("<div class=\"ink-post-main\">", StringComparison.Ordinal)..];
+        Assert.Contains("class=\"post-prose", main);
+        var css = Web("wwwroot/css/inkwell.css");
+        var m = System.Text.RegularExpressions.Regex.Match(css, @"--measure-article:\s*(\d+)px");
+        Assert.True(m.Success, "--measure-article is missing");
+        Assert.InRange(int.Parse(m.Groups[1].Value), 560, 680);
+        Assert.Contains(".ink-measure-prose", css);
     }
 
     [Fact]

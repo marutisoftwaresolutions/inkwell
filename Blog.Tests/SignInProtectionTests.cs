@@ -86,7 +86,7 @@ public class SignInProtectionTests
     {
         var src = Read(path);
         var locked = src.IndexOf("throttle.LockedFor(", StringComparison.Ordinal);
-        var password = src.IndexOf(path[^1] == "AccountController.cs" ? "VerifyPassword(password, user.PasswordHash)" : "ValidateLoginAsync(", StringComparison.Ordinal);
+        var password = src.IndexOf(path[^1] == "AccountController.cs" ? "PasswordHasher.VerifyOrSpendEqualTime(password" : "ValidateLoginAsync(", StringComparison.Ordinal);
         Assert.True(locked > 0 && locked < password, "The wait must be checked before the password is.");
         Assert.Contains("IsAllowlistedAsync(HttpContext)", src);
         Assert.Contains("throttle.RecordFailure(", src);
@@ -100,7 +100,13 @@ public class SignInProtectionTests
         Assert.Contains("[HttpPost(\"sign-out-everywhere\")]", account);
         Assert.Contains("AuditActions.AuthSessionsEnded", account);
         Assert.True(account.Split("SetSessionsValidFromAsync(").Length - 1 >= 2);                     // reset + helper
-        Assert.Contains("if (!string.IsNullOrWhiteSpace(newPassword)) await EndOtherSessionsAsync(user.Id);", account);
+        // A password changed on the Profile page ends the other sessions, revokes API keys and is audited.
+        var profile = account[account.IndexOf("string? currentPassword = null)", StringComparison.Ordinal)..];
+        profile = profile[..profile.IndexOf("[HttpPost(\"sign-out-everywhere\")]", StringComparison.Ordinal)];
+        var changed = profile[profile.IndexOf("if (passwordChanges)", StringComparison.Ordinal)..];
+        Assert.Contains("await EndOtherSessionsAsync(user.Id);", changed);
+        Assert.Contains("RevokeAllForUserAsync(user.Id", changed);
+        Assert.Contains("AuditActions.AuthPasswordChanged", changed);
 
         var validator = Read("Blog.Web", "Services", "DeskSessionValidator.cs");
         Assert.Contains("IssuedBefore(ctx,", validator);

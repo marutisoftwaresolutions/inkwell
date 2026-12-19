@@ -127,8 +127,14 @@ public class UserSettings
     public bool   FirewallEscalateRepeatOffenders { get; set; } = true;
     /// <summary>Never auto-block verified-looking search/AI crawlers on 404 noise alone.</summary>
     public bool   FirewallProtectSearchCrawlers   { get; set; } = true;
-    /// <summary>Read the client IP from CF-Connecting-IP / X-Forwarded-For. Enable only behind a trusted proxy.</summary>
+    /// <summary>Read the client IP from X-Forwarded-For (or CF-Connecting-IP when that is absent). Enable only behind a trusted proxy.</summary>
     public bool   FirewallTrustProxyHeaders       { get; set; } = false;
+    /// <summary>
+    /// How many trusted proxies sit in front of the site (1 to 5). The visitor's address is the X-Forwarded-For
+    /// entry this many from the right: each proxy appends the address it received the request from, so entries
+    /// further left were supplied by the visitor and prove nothing.
+    /// </summary>
+    public int    FirewallProxyHops               { get; set; } = 1;
     /// <summary>Never-block addresses / CIDR ranges, comma- or newline-separated.</summary>
     public string FirewallIpAllowlist             { get; set; } = string.Empty;
     /// <summary>Email the error-notification recipients whenever an address is auto-blocked.</summary>

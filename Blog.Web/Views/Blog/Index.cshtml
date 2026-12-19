@@ -12,8 +12,8 @@
             : (string)ViewBag.SiteName + " – " + (string)ViewBag.Tagline;
     if (ViewData["Description"] == null)
     {
-        // Home page: enrich the (often short) tagline into a fuller, keyword-relevant meta
-        // description built from the tenant's OWN categories — tenant-neutral, nothing hardcoded.
+        // Home page: the site's own description; when it is short, its own categories are named after it
+        // (HomeMetaDescription). Nothing about what kind of site this is gets written here.
         var tagline = (string)(ViewBag.Tagline ?? "");
         var searchT = ViewBag.SearchTerm as string;
         var selCats = ViewBag.SelectedCategories as List<string> ?? new List<string>();
@@ -23,10 +23,7 @@
         {
             var catNames = (ViewBag.Categories as IEnumerable<Blog.Core.Domain.Category>)?
                 .Select(c => c.Name).Take(3).ToList() ?? new List<string>();
-            var homeDesc = catNames.Any()
-                ? $"{tagline}. Compare {string.Join(", ", catNames)} and more — hands-on reviews, side-by-side comparisons, and practical buyer's guides."
-                : $"{tagline}. Hands-on reviews, in-depth comparisons, and practical buyer's guides.";
-            ViewData["Description"] = Blog.Core.Services.TextHelper.SmartTruncate(homeDesc, 158);
+            ViewData["Description"] = Blog.Core.Services.HomeMetaDescription.Build(tagline, catNames);
         }
         else
         {
@@ -87,6 +84,31 @@
     var homeHeadingTagline = isHomeListing && Model.Page <= 1 ? ((string?)ViewBag.Tagline ?? "").Trim() : "";
     <h1 class="ink-visually-hidden">@((string)ViewBag.SiteName)@(homeHeadingTagline.Length > 0 ? ": " + homeHeadingTagline : "")@(Model.Page > 1 ? $", page {Model.Page}" : "")</h1>
 }
+@{
+    // Nested categories: where this category sits and what lies beneath it. Plain links, shown by every layout.
+    var categoryPath = ViewBag.CategoryPath as List<Blog.Core.Domain.Category>;
+    var subcategories = ViewBag.Subcategories as List<Blog.Core.Domain.Category>;
+
+    // BreadcrumbList for a category archive: Home, each category above this one, then this one. The same trail readers see.
+    string? categoryBreadcrumb = null;
+    if (categoryPath is { Count: > 0 })
+    {
+        var crumbs = new List<object> { new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = "Home", ["item"] = collBase + "/" } };
+        for (var i = 0; i < categoryPath.Count; i++)
+            crumbs.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = i + 2, ["name"] = categoryPath[i].Name, ["item"] = collBase + "/category/" + categoryPath[i].Slug });
+        categoryBreadcrumb = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["@context"] = "https://schema.org", ["@type"] = "BreadcrumbList", ["itemListElement"] = crumbs }, collOpts);
+    }
+}
+@if (categoryBreadcrumb is not null)
+{
+    <script type="application/ld+json">@Html.Raw(categoryBreadcrumb)</script>
+}
+@{
+    // The archive or search header and the category trail. Classic and Neutral draw it at the top of their article
+    // column, beside the sidebar, as the post pages do with their title (2026-12-13); every other layout gets it here,
+    // above the listing, as before.
+    var headInGrid = blogLayout == "Classic" || blogLayout == "Neutral";
+    Func<object?, object> listingHead = @<text>
 @if (hasArchiveHeading)
 {
     <header class="ink-search-head ink-archive-head">
@@ -114,25 +136,6 @@
     </section>
 }
 
-@{
-    // Nested categories: where this category sits and what lies beneath it. Plain links, shown by every layout.
-    var categoryPath = ViewBag.CategoryPath as List<Blog.Core.Domain.Category>;
-    var subcategories = ViewBag.Subcategories as List<Blog.Core.Domain.Category>;
-
-    // BreadcrumbList for a category archive: Home, each category above this one, then this one. The same trail readers see.
-    string? categoryBreadcrumb = null;
-    if (categoryPath is { Count: > 0 })
-    {
-        var crumbs = new List<object> { new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = 1, ["name"] = "Home", ["item"] = collBase + "/" } };
-        for (var i = 0; i < categoryPath.Count; i++)
-            crumbs.Add(new Dictionary<string, object> { ["@type"] = "ListItem", ["position"] = i + 2, ["name"] = categoryPath[i].Name, ["item"] = collBase + "/category/" + categoryPath[i].Slug });
-        categoryBreadcrumb = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["@context"] = "https://schema.org", ["@type"] = "BreadcrumbList", ["itemListElement"] = crumbs }, collOpts);
-    }
-}
-@if (categoryBreadcrumb is not null)
-{
-    <script type="application/ld+json">@Html.Raw(categoryBreadcrumb)</script>
-}
 @if ((categoryPath?.Count ?? 0) > 1 || (subcategories?.Count ?? 0) > 0)
 {
     <nav class="ink-category-trail" aria-label="Category">
@@ -156,6 +159,15 @@
             </ul>
         }
     </nav>
+}
+</text>;
+    // Only a page that has a header passes one on: an empty block would add its margin above the home list.
+    var hasListingHead = hasArchiveHeading || !string.IsNullOrWhiteSpace(searchQuery) || (categoryPath?.Count ?? 0) > 1 || (subcategories?.Count ?? 0) > 0;
+    if (headInGrid && hasListingHead) { ViewData["ListingHead"] = listingHead(null); }
+}
+@if (!headInGrid)
+{
+    @listingHead(null)
 }
 
 @if (blogLayout == "Magazine")

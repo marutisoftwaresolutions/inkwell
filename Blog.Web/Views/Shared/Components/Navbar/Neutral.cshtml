@@ -4,19 +4,19 @@
 }
 
 @* NEUTRAL — Newspaper Masthead: thin metadata strip · large centered name · slim icon/nav bar *@
-<header x-data="{ mobileOpen: false }" class="w-full" style="background: var(--background);">
+<header x-data="{ mobileOpen: false }" class="w-full" style="background: var(--bg);">
 
     @* Strip 1: thin metadata bar *@
     <div class="border-b border-dashed" style="border-color: var(--border);">
         <div class="container xl:max-w-6xl mx-auto px-4 flex items-center justify-between py-1.5">
-            <span class="text-[10px] uppercase tracking-[0.2em] font-medium" style="color: var(--muted-foreground);">
+            <span class="text-[10px] uppercase tracking-[0.2em] font-medium" style="color: var(--fg-meta);">
                 @Dates.Today()
             </span>
             <div class="flex items-center gap-3">
                 @if (User.Identity != null && User.Identity.IsAuthenticated)
                 {
                     <a href="/admin/dashboard" class="text-[10px] uppercase tracking-widest font-semibold hover:opacity-70 transition-opacity"
-                       style="color: var(--primary);">Dashboard &rarr;</a>
+                       style="color: var(--link);">Dashboard &rarr;</a>
                 }
             </div>
         </div>
@@ -28,22 +28,22 @@
             <a href="/" class="flex flex-col items-center gap-1 hover:opacity-80 transition-opacity">
                 @if (!string.IsNullOrEmpty(Model.SiteLogoUrl))
                 {
-                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="h-10 md:h-16 object-contain" />
+                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="ink-logo h-10 md:h-16 object-contain" />
                 }
                 else
                 {
-                    <span class="text-3xl md:text-5xl font-black tracking-tight leading-none" style="font-family: var(--font-sans); color: var(--foreground);">@Model.SiteName.ToUpper()</span>
+                    <span class="text-3xl md:text-5xl font-black tracking-tight leading-none" style="font-family: var(--font-sans); color: var(--fg);">@Model.SiteName.ToUpper()</span>
                 }
                 @if (!string.IsNullOrEmpty(Model.Tagline))
                 {
-                    <span class="text-[10px] uppercase tracking-[0.25em] mt-1" style="color: var(--muted-foreground);">@Model.Tagline</span>
+                    <span class="text-[10px] uppercase tracking-[0.25em] mt-1" style="color: var(--fg-meta);">@Model.Tagline</span>
                 }
             </a>
         </div>
     </div>
 
     @* Strip 3: slim nav + icon bar *@
-    <div class="border-b border-dashed sticky top-0 z-50" style="background: var(--background); border-color: var(--border);">
+    <div class="border-b border-dashed sticky top-0 z-50" style="background: var(--bg); border-color: var(--border);">
         <div class="container xl:max-w-6xl mx-auto px-4 flex items-center justify-between" style="height: 2.75rem;">
             @* Left: page links *@
             <div class="flex items-center gap-0 text-xs uppercase tracking-widest hidden md:flex">
@@ -75,15 +75,15 @@
                          x-transition:leave="transition ease-in duration-100"
                          x-transition:leave-start="opacity-100"
                          x-transition:leave-end="opacity-0"
-                         style="display:none; background: var(--background); border-color: var(--border);"
+                         style="display:none; background: var(--bg); border-color: var(--border);"
                          class="absolute end-0 top-full min-w-44 border border-dashed z-50">
                         <a href="/" class="flex items-center gap-2 px-4 py-2 text-xs uppercase tracking-wider hover:opacity-60 border-b border-dashed" style="border-color: var(--border);">
-                            <i class="bi bi-house text-xs" style="color: var(--muted-foreground);"></i> Home
+                            <i class="bi bi-house text-xs" style="color: var(--fg-meta);"></i> Home
                         </a>
                         @foreach (var p in sortedPages)
                         {
                             <a href="@p.Href" target="@(p.OpenInNewTab ? "_blank" : null)" rel="@(p.OpenInNewTab ? "noopener" : null)" class="flex items-center gap-2 px-4 py-2 text-xs uppercase tracking-wider hover:opacity-60 border-b border-dashed" style="border-color: var(--border);">
-                                <i class="bi bi-dash text-xs" style="color: var(--muted-foreground);"></i> @if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title
+                                <i class="bi bi-dash text-xs" style="color: var(--fg-meta);"></i> @if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title
                             </a>
                         }
                     </div>
@@ -94,7 +94,7 @@
     </div>
 
     @* Mobile menu slide-down *@
-    <div x-show="mobileOpen" x-transition class="md:hidden border-b border-dashed" style="background: var(--background); border-color: var(--border);">
+    <div x-show="mobileOpen" x-transition class="md:hidden border-b border-dashed" style="background: var(--bg); border-color: var(--border);">
         <div class="px-4 py-3 flex flex-col gap-0">
             <a href="/" class="py-2.5 text-xs uppercase tracking-widest border-b border-dashed hover:opacity-60" style="border-color: var(--border);">Home</a>
             @foreach (var p in sortedPages)

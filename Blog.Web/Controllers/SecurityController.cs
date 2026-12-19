@@ -175,7 +175,7 @@ public class SecurityController : Controller
     public async Task<IActionResult> Settings(
         bool firewallEnabled, int thresholdScore, int windowMinutes, int blockHours,
         bool escalate, bool protectCrawlers, bool trustProxyHeaders, bool notifyOnBlock,
-        string? allowlist)
+        string? allowlist, int proxyHops = 1)
     {
         var targetId = await GetSettingsUserIdAsync();
         var settings = await _settings.GetSettingsAsync(targetId);
@@ -184,7 +184,7 @@ public class SecurityController : Controller
         {
             settings.FirewallEnabled, settings.FirewallThresholdScore, settings.FirewallWindowMinutes,
             settings.FirewallBlockHours, settings.FirewallEscalateRepeatOffenders,
-            settings.FirewallProtectSearchCrawlers, settings.FirewallTrustProxyHeaders,
+            settings.FirewallProtectSearchCrawlers, settings.FirewallTrustProxyHeaders, settings.FirewallProxyHops,
             settings.FirewallNotifyOnBlock, settings.FirewallIpAllowlist
         });
 
@@ -195,6 +195,7 @@ public class SecurityController : Controller
         settings.FirewallEscalateRepeatOffenders = escalate;
         settings.FirewallProtectSearchCrawlers   = protectCrawlers;
         settings.FirewallTrustProxyHeaders       = trustProxyHeaders;
+        settings.FirewallProxyHops               = Math.Clamp(proxyHops, Blog.Web.Services.Security.FirewallOptions.MinProxyHops, Blog.Web.Services.Security.FirewallOptions.MaxProxyHops);
         settings.FirewallNotifyOnBlock           = notifyOnBlock;
         settings.FirewallIpAllowlist             = (allowlist ?? string.Empty).Trim();
 
@@ -205,7 +206,7 @@ public class SecurityController : Controller
         {
             settings.FirewallEnabled, settings.FirewallThresholdScore, settings.FirewallWindowMinutes,
             settings.FirewallBlockHours, settings.FirewallEscalateRepeatOffenders,
-            settings.FirewallProtectSearchCrawlers, settings.FirewallTrustProxyHeaders,
+            settings.FirewallProtectSearchCrawlers, settings.FirewallTrustProxyHeaders, settings.FirewallProxyHops,
             settings.FirewallNotifyOnBlock, settings.FirewallIpAllowlist
         });
 

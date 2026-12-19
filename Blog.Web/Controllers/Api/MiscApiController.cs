@@ -19,12 +19,14 @@ public class MiscApiController : ControllerBase
     private readonly IUserRepository _users;
     private readonly ITenantContext _tenantContext;
     private readonly Blog.Web.Services.AuditService _audit;
+    private readonly IPostRepository _posts;
     private const string Bearer = JwtBearerDefaults.AuthenticationScheme;
 
     public MiscApiController(ICategoryRepository categories, ITagRepository tags,
         ICommentRepository comments, IMediaRepository media, IUserRepository users,
-        ITenantContext tenantContext, Blog.Web.Services.AuditService audit)
+        ITenantContext tenantContext, Blog.Web.Services.AuditService audit, IPostRepository posts)
     {
+        _posts = posts;
         _audit = audit;
         _categories = categories;
         _tags = tags;
@@ -51,14 +53,16 @@ public class MiscApiController : ControllerBase
     [HttpGet("categories")]
     public async Task<IActionResult> GetCategories()
     {
-        var userId = _tenantContext.IsResolved ? _tenantContext.UserId : Guid.Empty;
+        // The site's shared set on a self-hosted site, whoever is signed in; the tenant's own in cloud mode.
+        var userId = await HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(_tenantContext.IsResolved ? _tenantContext.UserId : Guid.Empty);
         return Ok(new { data = await _categories.GetAllAsync(userId) });
     }
 
     [HttpGet("tags")]
     public async Task<IActionResult> GetTags()
     {
-        var userId = _tenantContext.IsResolved ? _tenantContext.UserId : Guid.Empty;
+        // The site's shared set on a self-hosted site, whoever is signed in; the tenant's own in cloud mode.
+        var userId = await HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(_tenantContext.IsResolved ? _tenantContext.UserId : Guid.Empty);
         return Ok(new { data = await _tags.GetAllAsync(userId) });
     }
 
@@ -68,10 +72,10 @@ public class MiscApiController : ControllerBase
     {
         var result = await _comments.GetCommentsAsync(new CommentFilter
         {
-            PostId = postId, Status = CommentStatus.Approved, Page = page, PageSize = 20
+            PostId = postId, Status = CommentStatus.Approved, Page = Math.Max(1, page), PageSize = 20
         });
         // The shape readers see on the page: never the commenter's email or IP address.
-        var data = result.Items.Select(c => new { c.Id, c.PostId, c.PostSlug, c.ParentId, c.AuthorName, c.AuthorUrl, c.Content, c.CreatedAt });
+        var data = result.Items.Select(c => new { c.Id, c.PostId, c.PostSlug, c.ParentId, c.AuthorName, AuthorUrl = Blog.Core.Services.SafeUrl.HttpOrNull(c.AuthorUrl), c.Content, c.CreatedAt });
         return Ok(new { data, pagination = new { result.Page, result.PageSize, result.TotalItems, result.TotalPages } });
     }
 
@@ -83,7 +87,7 @@ public class MiscApiController : ControllerBase
     public async Task<IActionResult> ApproveComment(Guid id)
     {
         var comment = await _comments.GetByIdAsync(id);
-        if (comment == null) return NotFound(new { statusCode = 404, error = "Comment not found." });
+        if (comment == null || !await Blog.Web.Services.CommentScope.AllowsAsync(User, comment, _posts)) return NotFound(new { statusCode = 404, error = "Comment not found." });
         await _comments.UpdateStatusAsync(id, CommentStatus.Approved);
         await _audit.LogAsync(AuditActions.CommentApproved, "Comment", id.ToString(), comment.AuthorName, newValues: "Approved through the API");
         return Ok(new { data = "Approved." });
@@ -94,7 +98,7 @@ public class MiscApiController : ControllerBase
     public async Task<IActionResult> DeleteComment(Guid id)
     {
         var comment = await _comments.GetByIdAsync(id);
-        if (comment == null) return NotFound(new { statusCode = 404, error = "Comment not found." });
+        if (comment == null || !await Blog.Web.Services.CommentScope.AllowsAsync(User, comment, _posts)) return NotFound(new { statusCode = 404, error = "Comment not found." });
         await _comments.DeleteAsync(id);
         await _audit.LogAsync(AuditActions.CommentDeleted, "Comment", id.ToString(), comment.AuthorName, newValues: "Deleted through the API");
         return Ok(new { data = "Deleted." });
@@ -126,7 +130,9 @@ public class MiscApiController : ControllerBase
 
         user.DisplayName = req.DisplayName ?? user.DisplayName;
         user.Bio = req.Bio ?? user.Bio;
-        user.Website = req.Website ?? user.Website;
+        if (req.Website is not null && !Blog.Core.Services.SafeUrl.IsEmptyOrHttp(req.Website))
+            return BadRequest(new { statusCode = 400, error = "website: " + Blog.Core.Services.SafeUrl.Problem });
+        user.Website = req.Website is null ? user.Website : Blog.Core.Services.SafeUrl.HttpOrNull(req.Website);
         await _users.UpdateAsync(user);
         await _audit.LogAsync(AuditActions.UserProfileUpdated, "User", userId.ToString(), user.DisplayName, newValues: "Profile updated through the API");
         return Ok(new { data = "Updated." });

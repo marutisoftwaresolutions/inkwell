@@ -10,6 +10,13 @@ public class UserRepository : IUserRepository
     private readonly DapperContext _ctx;
     public UserRepository(DapperContext ctx) => _ctx = ctx;
 
+    // Per-request memo. Repositories are registered per request (scoped), so this never outlives one request or crosses
+    // users. A public page asked for the site's first administrator four times several times (the controller, the layout, the navbar and the footer
+    // each did); now the first asks the database and the rest reuse it. Any write through this repository clears it.
+    private User? _firstAdmin;
+    private bool _firstAdminLoaded;
+    private void Changed() { _firstAdmin = null; _firstAdminLoaded = false; }
+
     public async Task<User?> GetByIdAsync(Guid id)
     {
         using var conn = _ctx.CreateConnection();
@@ -18,8 +25,16 @@ public class UserRepository : IUserRepository
 
     public async Task SetSessionsValidFromAsync(Guid userId, DateTime utc)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync("UPDATE Users SET SessionsValidFrom = @utc WHERE Id = @userId", new { userId, utc });
+    }
+
+    public async Task UpdatePasswordHashAsync(Guid userId, string passwordHash)
+    {
+        Changed();
+        using var conn = _ctx.CreateConnection();
+        await conn.ExecuteAsync("UPDATE Users SET PasswordHash = @passwordHash WHERE Id = @userId", new { userId, passwordHash });
     }
 
     public async Task<User?> GetByEmailAsync(string email)
@@ -33,6 +48,7 @@ public class UserRepository : IUserRepository
 
     public async Task<Guid> CreateAsync(User user)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         if (user.Id == Guid.Empty) user.Id = Guid.NewGuid();
         if (user.Uuid == Guid.Empty) user.Uuid = Guid.NewGuid();
@@ -56,6 +72,7 @@ public class UserRepository : IUserRepository
 
     public async Task UpdateAsync(User user)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync(@"
             UPDATE Users SET Email=@Email, Username=@Username, DisplayName=@DisplayName, Slug=@Slug,
@@ -108,6 +125,7 @@ public class UserRepository : IUserRepository
 
     public async Task<int> BackfillMissingSlugsAsync()
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         var users = (await conn.QueryAsync<User>(
             "SELECT * FROM Users WHERE Slug IS NULL OR LTRIM(RTRIM(Slug)) = ''")).ToList();
@@ -127,9 +145,12 @@ public class UserRepository : IUserRepository
 
     public async Task<User?> GetFirstAdminAsync()
     {
+        if (_firstAdminLoaded) return _firstAdmin;
         using var conn = _ctx.CreateConnection();
-        return await conn.QueryFirstOrDefaultAsync<User>(
+        _firstAdmin = await conn.QueryFirstOrDefaultAsync<User>(
             "SELECT TOP 1 * FROM Users WHERE Role = 'Admin' AND IsActive = 1 ORDER BY CreatedAt");
+        _firstAdminLoaded = true;
+        return _firstAdmin;
     }
 
     public async Task<List<User>> GetAllUsersAsync()
@@ -140,6 +161,7 @@ public class UserRepository : IUserRepository
 
     public async Task DeleteAsync(Guid id)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync("DELETE FROM RolesUsers WHERE UserId = @Id", new { Id = id });
         await conn.ExecuteAsync("DELETE FROM Users WHERE Id = @Id", new { Id = id });
@@ -165,6 +187,7 @@ public class UserRepository : IUserRepository
 
     public async Task EnableTwoFactorAsync(Guid userId, string secretProtected, IReadOnlyList<string> recoveryHashes, long firstStep, DateTime enabledAtUtc)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync(@"
             UPDATE Users SET TwoFactorSecretProtected = @secretProtected, TwoFactorEnabledAt = @enabledAtUtc,
@@ -175,6 +198,7 @@ public class UserRepository : IUserRepository
 
     public async Task DisableTwoFactorAsync(Guid userId)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync(@"
             UPDATE Users SET TwoFactorSecretProtected = NULL, TwoFactorEnabledAt = NULL,
@@ -184,6 +208,7 @@ public class UserRepository : IUserRepository
 
     public async Task SaveRecoveryHashesAsync(Guid userId, IReadOnlyList<string> recoveryHashes)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync("UPDATE Users SET TwoFactorRecoveryHashes = @hashes WHERE Id = @userId",
             new { userId, hashes = System.Text.Json.JsonSerializer.Serialize(recoveryHashes) });
@@ -191,6 +216,7 @@ public class UserRepository : IUserRepository
 
     public async Task<bool> TryAdvanceTwoFactorStepAsync(Guid userId, long step)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         return await conn.ExecuteAsync(@"
             UPDATE Users SET TwoFactorLastStep = @step

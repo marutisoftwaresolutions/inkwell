@@ -138,8 +138,14 @@ public class DockerDeploymentTests
     {
         Assert.True(Exists(".dockerignore"));
         var di = Read(".dockerignore");
-        Assert.Contains("appsettings.json", di);
-        Assert.Contains("appsettings.*.json", di);
+        // Matched at any depth. A bare "appsettings.json" matches the top folder only, and the real files are
+        // in Blog.Web/, so an image built from a working copy carried the connection string and the mail password.
+        var lines = di.Split('\n').Select(l => l.Trim()).ToList();
+        Assert.Contains("**/appsettings.json", lines);
+        Assert.Contains("**/appsettings.*.json", lines);
+        Assert.Contains("!**/appsettings.example.json", lines);
+        Assert.DoesNotContain("appsettings.json", lines);
+        Assert.DoesNotContain("appsettings.*.json", lines);
         Assert.Contains(".env", di.Split('\n').Select(l => l.Trim()));   // line-based: CRLF or LF checkout
         Assert.Contains("Blog.Web/wwwroot/uploads/**", di);
     }
@@ -176,5 +182,28 @@ public class DockerDeploymentTests
         Assert.Contains("ConnectionStrings__DefaultConnection", readme);
         // The fabricated env var name from the original bug report must never appear as if it works.
         Assert.DoesNotContain("Inkwell__Database__ConnectionString", readme);
+    }
+
+    [Fact]
+    public void Backups_and_other_app_data_survive_a_rebuild_and_logs_cannot_fill_the_disk()
+    {
+        var compose = Read("docker-compose.yml");
+        Assert.Contains("- app-data:/app/App_Data", compose);   // backups, scheduled scripts and exports were lost on every rebuild
+        Assert.Contains("\n  app-data:", compose.Replace("\r\n", "\n"));
+        Assert.Contains("/app/App_Data", Read("Dockerfile"));      // created and owned by the app user, so the new volume is writable
+        Assert.Contains("max-size: \"10m\"", compose);
+        Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(compose, @"logging: \*logging").Count);   // db, db-init, app, caddy
+    }
+
+    [Fact]
+    public void Sql_server_runs_a_production_licensed_edition_within_a_memory_limit()
+    {
+        var compose = Read("docker-compose.yml");
+        Assert.Contains("MSSQL_PID: ${MSSQL_PID:-Express}", compose);   // the image's default is Developer, for development and test only
+        Assert.Contains("MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-1024}", compose);
+        var env = Read(".env.example");
+        Assert.Contains("MSSQL_PID=Express", env);
+        Assert.Contains("MSSQL_MEMORY_LIMIT_MB=1024", env);
+        Assert.Contains("encode zstd gzip", Read("docker/Caddyfile"));
     }
 }

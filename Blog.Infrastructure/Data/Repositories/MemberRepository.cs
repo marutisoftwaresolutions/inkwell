@@ -105,7 +105,8 @@ public class MemberRepository : IMemberRepository
     public async Task<List<Member>> GetConfirmedAsync(int page = 1, int pageSize = 100)
     {
         using var conn = _context.CreateConnection();
-        var offset = (page - 1) * pageSize;
+        long offset;
+        (page, pageSize, offset) = Blog.Core.Services.Paging.Normalize(page, pageSize);
         var rows = await conn.QueryAsync<Member>(@"
             SELECT * FROM Members WHERE Status = 'confirmed' AND DeletedAt IS NULL
             ORDER BY ConfirmedAt DESC
@@ -129,12 +130,13 @@ public class MemberRepository : IMemberRepository
             : "Status = @Status AND DeletedAt IS NULL";
         var total = await conn.ExecuteScalarAsync<int>(
             $"SELECT COUNT(*) FROM Members WHERE {where}", new { Status = status });
-        var offset = (page - 1) * pageSize;
+        long offset;
+        (page, pageSize, offset) = Blog.Core.Services.Paging.Normalize(page, pageSize);
         var rows = await conn.QueryAsync<Member>($@"
             SELECT * FROM Members WHERE {where}
             ORDER BY CreatedAt DESC
-            OFFSET {offset} ROWS FETCH NEXT {pageSize} ROWS ONLY",
-            new { Status = status });
+            OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
+            new { Status = status, Offset = offset, PageSize = pageSize });
         return (rows.ToList(), total);
     }
 

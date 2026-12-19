@@ -14,6 +14,7 @@ public static class InfrastructureServiceExtensions
         services.AddSingleton(context);
         services.AddSingleton(sp => new DatabaseBootstrapper(connectionString, sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DatabaseBootstrapper>>()));
         services.AddSingleton<MigrationService>();
+        services.AddSingleton<SiteTaxonomyAdoption>();   // self-hosted only: one shared set of categories, tags and series (startup)
         services.AddSingleton<BackupDataStore>();
 
         services.AddScoped<IPostRepository, PostRepository>();
@@ -46,6 +47,7 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<IExportPushRepository, ExportPushRepository>();   // direct push runs (ADR-0029)
         services.AddScoped<IFormRepository, FormRepository>();               // contact forms (ADR-0030)
         services.AddScoped<IPasswordResetRepository, PasswordResetRepository>();
+        services.AddScoped<IEndedSessionRepository, EndedSessionRepository>();
         services.AddScoped<IScheduledScriptRepository, ScheduledScriptRepository>();   // Admin → Scheduled scripts (ADR-0039)
         services.AddScoped<IApiKeyRepository, ApiKeyRepository>();   // Profile → API keys
         services.AddScoped<IPostNoteRepository, PostNoteRepository>();   // notes on a post, Desk only

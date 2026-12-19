@@ -12,7 +12,8 @@ public class MediaRepository : IMediaRepository
     public async Task<List<Media>> GetAllAsync(Guid uploadedBy, int page = 1, int pageSize = 50)
     {
         using var conn = _ctx.CreateConnection();
-        var offset = (page - 1) * pageSize;
+        long offset;
+        (page, pageSize, offset) = Blog.Core.Services.Paging.Normalize(page, pageSize);
         return (await conn.QueryAsync<Media>(@"
             SELECT * FROM Media
             WHERE UploadedBy = @UploadedBy
@@ -82,7 +83,7 @@ public class MediaRepository : IMediaRepository
             WHERE {SearchWhere(q, folder)}
             ORDER BY CreatedAt DESC
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY",
-            new { UploadedBy = uploadedBy, Like = LikePattern(q), Offset = (Math.Max(1, page) - 1) * pageSize, PageSize = pageSize })).ToList();
+            new { UploadedBy = uploadedBy, Like = LikePattern(q), Offset = Blog.Core.Services.Paging.Normalize(page, pageSize).Offset, PageSize = Math.Max(1, pageSize) })).ToList();
     }
 
     public async Task<int> CountSearchAsync(Guid uploadedBy, string q, string? folder = null)

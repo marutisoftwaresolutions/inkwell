@@ -22,7 +22,8 @@ public class PostService
         _redirects = redirects;
     }
 
-    public async Task<(Guid id, string? error)> CreatePostAsync(Post post, List<Guid> categoryIds, List<string> tagNames, Guid userId, string userEmail)
+    /// <param name="tagOwnerId">The account new tags are filed under: the site owner on a self-hosted site, the writer in cloud mode (SiteScopeRules).</param>
+    public async Task<(Guid id, string? error)> CreatePostAsync(Post post, List<Guid> categoryIds, List<string> tagNames, Guid tagOwnerId, string userEmail)
     {
         if (string.IsNullOrWhiteSpace(post.Title))
             return (Guid.Empty, "Title is required.");
@@ -35,6 +36,8 @@ public class PostService
 
         post.PublishedAt = EditorialWorkflow.PublishDate(post.Status, post.ScheduledAt, post.PublishedAt, DateTime.UtcNow);
 
+        if (await UnknownCategoryAsync(categoryIds, tagOwnerId) is { } categoryError) return (Guid.Empty, categoryError);
+
         var id = await _posts.CreateAsync(post);
 
         if (categoryIds.Any())
@@ -45,7 +48,7 @@ public class PostService
             var tagIds = new List<Guid>();
             foreach (var name in tagNames)
             {
-                var tag = await _tags.GetOrCreateAsync(name.Trim(), userId);
+                var tag = await _tags.GetOrCreateAsync(name.Trim(), tagOwnerId);
                 tagIds.Add(tag.Id);
             }
             await _posts.AssignTagsAsync(id, tagIds);
@@ -54,7 +57,8 @@ public class PostService
         return (id, null);
     }
 
-    public async Task<string?> UpdatePostAsync(Post post, List<Guid> categoryIds, List<string> tagNames, Guid userId, string userEmail)
+    /// <param name="tagOwnerId">The account new tags are filed under (see CreatePostAsync).</param>
+    public async Task<string?> UpdatePostAsync(Post post, List<Guid> categoryIds, List<string> tagNames, Guid tagOwnerId, string userEmail)
     {
         var existing = await _posts.GetByIdAsync(post.Id);
         if (existing == null) return "Post not found.";
@@ -64,6 +68,8 @@ public class PostService
 
         if (await _posts.SlugExistsAsync(post.Slug, post.Id))
             return "Slug already in use by another post.";
+
+        if (await UnknownCategoryAsync(categoryIds, tagOwnerId) is { } categoryError) return categoryError;
 
         // A published post keeps the date it already had when the form sends none; other states keep what the form sent.
         post.PublishedAt = EditorialWorkflow.PublishDate(post.Status, post.ScheduledAt,
@@ -109,12 +115,27 @@ public class PostService
         var tagIds = new List<Guid>();
         foreach (var name in tagNames)
         {
-            var tag = await _tags.GetOrCreateAsync(name.Trim(), userId);
+            var tag = await _tags.GetOrCreateAsync(name.Trim(), tagOwnerId);
             tagIds.Add(tag.Id);
         }
         await _posts.AssignTagsAsync(post.Id, tagIds);
 
         return null;
+    }
+
+    /// <summary>The message to show when a category id is not one of the site's categories; null when all are known.</summary>
+    /// <remarks>
+    /// Checked before anything is written. An unknown id used to fail the save halfway: the post's categories were
+    /// already removed when the insert hit the foreign key, so the post was left with none and the request was a 500.
+    /// It also keeps a writer from filing a post under another site's category in cloud mode.
+    /// </remarks>
+    private async Task<string?> UnknownCategoryAsync(List<Guid> categoryIds, Guid ownerId)
+    {
+        if (categoryIds.Count == 0) return null;
+        var known = (await _categories.GetAllAsync(ownerId)).Select(c => c.Id).ToHashSet();
+        return categoryIds.All(known.Contains)
+            ? null
+            : "One of the chosen categories does not exist. Reload the page and choose the categories again.";
     }
 
     public async Task<string?> PublishPostAsync(Guid id, Guid userId, string userEmail)

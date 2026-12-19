@@ -64,9 +64,22 @@ public class TwoFactorController : Controller
         var user = await _users.GetByIdAsync(ticket.UserId);
         if (user is null || !user.IsActive) { DropTicket(); return Redirect("/account/login"); }
 
+        // Wrong codes count against the account, like wrong passwords: the ticket allows five tries, but a new
+        // ticket costs only the password again, so without this a six-digit code could be guessed at leisure
+        // from many addresses. The operator's own allowlisted addresses are never made to wait.
+        var throttle = HttpContext.RequestServices.GetRequiredService<Blog.Core.Services.SignInThrottle>();
+        var exempt = await _firewall.IsAllowlistedAsync(HttpContext);
+        if (!exempt && throttle.LockedFor(user.Email, DateTime.UtcNow) is { } wait)
+        {
+            DropTicket();
+            TempData["Error"] = $"Too many wrong sign-in attempts for this account. Try again in {Blog.Core.Services.SignInThrottle.MinutesToWait(wait)} minutes.";
+            return Redirect("/account/login");
+        }
+
         var result = string.IsNullOrWhiteSpace(code) ? TwoFactorCheck.Invalid : await _twoFactor.VerifyAsync(user.Id, code);
         if (result is TwoFactorCheck.Ok or TwoFactorCheck.OkWithRecoveryCode)
         {
+            throttle.Clear(user.Email);
             DropTicket();
             await _signIn.SignInAsync(HttpContext, user);
             var name = user.DisplayName ?? user.Email;
@@ -86,6 +99,7 @@ public class TwoFactorController : Controller
         await _audit.LogAsync(AuditActions.TwoFactorFailed, "Auth", user.Id.ToString(), user.Email,
             userIdOverride: user.Id, userNameOverride: user.Email);
         await _firewall.RegisterFailedLoginAsync(HttpContext);
+        if (!exempt) throttle.RecordFailure(user.Email, DateTime.UtcNow);
         if (!_twoFactor.RecordFailedAttempt(ticket))
         {
             DropTicket();

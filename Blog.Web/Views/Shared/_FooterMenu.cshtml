@@ -1,16 +1,16 @@
 @model IReadOnlyList<Blog.Core.Domain.NavLink>?
 @* Footer menu from Admin → Menus. Renders nothing when the site has no footer menu, so every footer
    looks exactly as it did before menus existed.
-   Tone: default uses the footer's muted text on its muted background. A footer drawn on the brand
-   colour (Magazine) passes ViewData["FooterMenuTone"] = "inverse" and gets the same colours as its own
+   Tone: default uses the footer's muted text on its muted background. A footer drawn on the band
+   colour (Magazine, --band-bg) passes ViewData["FooterMenuTone"] = "inverse" and gets the same colours as its own
    copyright line, so the links keep their contrast in every preset and both colour schemes.
    Nested items (Depth 1) are a list inside their parent's item, not a dash in the text.
    Only classes present in the precompiled wwwroot/css/tailwind.css are used; keyboard focus uses the
    reader-wide :focus-visible ring from inkwell.css, recoloured to the link colour inline. *@
 @{
     var inverse = (ViewData["FooterMenuTone"] as string) == "inverse";
-    var linkColor = inverse ? "color-mix(in srgb, var(--primary-foreground) 85%, transparent)" : "var(--muted-foreground)";
-    var ruleColor = inverse ? "color-mix(in srgb, var(--primary-foreground) 20%, transparent)" : "var(--border)";
+    var linkColor = inverse ? "color-mix(in srgb, var(--band-fg) 85%, transparent)" : "var(--fg-meta)";
+    var ruleColor = inverse ? "color-mix(in srgb, var(--band-fg) 20%, transparent)" : "var(--border)";
     var groups = new List<(Blog.Core.Domain.NavLink Parent, List<Blog.Core.Domain.NavLink> Children)>();
     foreach (var link in Model ?? [])
     {

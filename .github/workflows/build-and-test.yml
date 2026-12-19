@@ -27,6 +27,9 @@ jobs:
     env:
       # A throwaway container, filled below with init.sql and a small sample site (Blog.Tests/Fixtures/ci-seed.sql).
       ConnectionStrings__DefaultConnection: "Server=localhost,1433;Database=inkwell_ci;User Id=sa;Password=Ci-Build-Aa1!-not-a-secret;TrustServerCertificate=True;"
+      # Database-backed tests leave early when the database cannot be reached. In this job that would be a silent
+      # pass, so RequiredDatabaseTests fails the run instead when the database is missing or empty.
+      INKWELL_TEST_REQUIRE_DATABASE: "1"
       # The REST API signs nobody in without a signing key, and the key is never in the repository. A throwaway one,
       # so the tests that need a signed-in API caller run here instead of leaving early.
       Jwt__Key: "ci-only-signing-key-not-a-secret-0123456789abcdefghijklmnopqrstuvwxyz-ABCDEFGH"
@@ -37,6 +40,11 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      # The record of which .NET patch level this commit was built and tested on. The release notes quote it.
+      - name: Record the .NET runtime
+        run: |
+          dotnet --list-runtimes
+          dotnet --list-runtimes | grep 'Microsoft.AspNetCore.App 10\.' >> "$GITHUB_STEP_SUMMARY"
       - name: Create the database, apply the schema and the sample site
         run: |
           id=$(docker ps -q --filter ancestor=mcr.microsoft.com/mssql/server:2022-latest)

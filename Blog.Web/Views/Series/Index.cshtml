@@ -75,7 +75,7 @@
                     @Html.AntiForgeryToken()
                     <div>
                         <label class="desk-label" for="seriesTitle">Title</label>
-                        <input type="text" name="title" id="seriesTitle" required class="desk-input" placeholder="e.g. Getting Started with Optical Retail" />
+                        <input type="text" name="title" id="seriesTitle" required class="desk-input" placeholder="e.g. Getting started with sourdough" />
                     </div>
                     <div>
                         <label class="desk-label" for="seriesSlug">Slug</label>
@@ -95,17 +95,8 @@
 </div>
 
 <script>
-    function slugify(v) {
-        return v.toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
-    }
-    document.getElementById('seriesTitle').addEventListener('input', function () {
-        document.getElementById('seriesSlug').value = slugify(this.value);
-    });
-    document.getElementById('seriesSlug').addEventListener('input', function () {
-        this.value = slugify(this.value);
+    // The address follows the title until one is typed (InkwellDesk.bindSlug).
+    document.addEventListener('DOMContentLoaded', function () {
+        InkwellDesk.bindSlug(document.getElementById('seriesSlug'), { source: document.getElementById('seriesTitle'), follow: true });
     });
 </script>

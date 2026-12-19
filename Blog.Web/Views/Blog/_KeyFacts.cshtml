@@ -8,13 +8,14 @@
 @if (facts.Count > 0)
 {
     <aside class="ink-keyfacts" aria-label="At a glance"
-           style="border:1px solid var(--border); border-radius:var(--r-2,6px); padding:1rem 1.25rem; margin:1.5rem 0; background:var(--surface,var(--muted));">
-        <h2 style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; margin:0 0 0.6rem; color:var(--fg-meta,var(--muted-foreground));">At a glance</h2>
-        <dl style="display:grid; grid-template-columns:auto 1fr; gap:0.4rem 1rem; margin:0;">
+           style="border:1px solid var(--border); border-radius:var(--r-2,6px); padding:1rem 1.25rem; margin:1.5rem 0; background:var(--surface);">
+        <h2 style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; margin:0 0 0.6rem; color:var(--fg-meta);">At a glance</h2>
+        @* Column sizes live in inkwell.css (.ink-keyfacts dl): labels capped at about a third, stacked on phones. *@
+        <dl class="ink-keyfacts__list">
             @foreach (var f in facts)
             {
-                <dt style="font-weight:600; color:var(--fg,var(--foreground));">@f.Label</dt>
-                <dd style="margin:0; color:var(--fg-body,var(--foreground));">@f.Value</dd>
+                <dt style="font-weight:600; color:var(--fg);">@f.Label</dt>
+                <dd style="margin:0; color:var(--fg-body);">@f.Value</dd>
             }
         </dl>
     </aside>

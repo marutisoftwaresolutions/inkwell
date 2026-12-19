@@ -22,7 +22,10 @@ public static class DeskNavigation
         string? Keywords = null,
         // The permission the screen's policy demands (the "Permission" claim). Without it the screen sends the user
         // back to the dashboard, so the link is not offered.
-        string? Permission = null)
+        string? Permission = null,
+        // Categories, tags and series: on a self-hosted site only Admins and Editors manage the shared set
+        // (SiteScopeRules.MayManageSharedTaxonomy, the same rule the screens' policies apply).
+        bool SharedTaxonomy = false)
     {
         public bool IsActive(string? controller, string? action) =>
             string.Equals(Controller, controller, StringComparison.OrdinalIgnoreCase)
@@ -84,9 +87,9 @@ public static class DeskNavigation
         new Item(Content, "Posts", "/admin/posts", "Posts", IcPosts, Keywords: "articles write"),
         new Item(Content, "Pages", "/admin/pages", "Pages", IcPages, Keywords: "static about contact"),
         new Item(Content, "Media", "/admin/media", "Media", IcMedia, Keywords: "images uploads files"),
-        new Item(Content, "Series", "/admin/series", "Series", IcSeries, Keywords: "collections"),
-        new Item(Content, "Categories", "/admin/categories", "Categories", IcCategories),
-        new Item(Content, "Tags", "/admin/tags", "Tags", IcTags),
+        new Item(Content, "Series", "/admin/series", "Series", IcSeries, Keywords: "collections", Permission: "categories.manage", SharedTaxonomy: true),
+        new Item(Content, "Categories", "/admin/categories", "Categories", IcCategories, Permission: "categories.manage", SharedTaxonomy: true),
+        new Item(Content, "Tags", "/admin/tags", "Tags", IcTags, Permission: "tags.manage", SharedTaxonomy: true),
         new Item(Content, "Calendar", "/admin/calendar", "Calendar", IcCalendar, Keywords: "schedule planning"),
         new Item(Content, "Import", "/admin/import", "Import", IcImport, Keywords: "wordpress ghost migrate"),
 
@@ -131,8 +134,10 @@ public static class DeskNavigation
     public static IEnumerable<Item> Visible(ClaimsPrincipal user, bool cloudMode)
     {
         var admin = IsAdmin(user);
+        var siteEditor = admin || user.IsInRole("Editor");
         return Items.Where(i => (!i.AdminOnly || admin) && (!i.HideInCloud || !cloudMode)
-            && (i.Permission is null || user.HasClaim("Permission", i.Permission)));
+            && (i.Permission is null || user.HasClaim("Permission", i.Permission))
+            && (!i.SharedTaxonomy || Blog.Core.Services.SiteScopeRules.MayManageSharedTaxonomy(cloudMode, siteEditor)));
     }
 
     public static Item? Current(string? controller, string? action) =>

@@ -1,5 +1,4 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
+using Blog.Web.Services.Imaging;
 
 namespace Blog.Web.Services;
 
@@ -79,14 +78,23 @@ public class ImageProcessingService : IImageProcessingService
         {
             try
             {
-                using var image = Image.Load(bytes);
-                width = image.Width;
-                height = image.Height;
-                fileName = baseName + ".webp";
-                destPath = Path.Combine(uploadsDir, fileName);
-                await image.SaveAsWebpAsync(destPath, new WebpEncoder { Quality = 80 });
-                outMime = "image/webp";
-                converted = true;
+                // An animated picture keeps its own file: only its first frame could be written as WebP.
+                if (ImageEngine.Identify(bytes) is { Frames: > 1 } animated)
+                {
+                    width = animated.Width;
+                    height = animated.Height;
+                }
+                else
+                {
+                    using var image = ImageEngine.Decode(bytes);
+                    width = image.Width;
+                    height = image.Height;
+                    fileName = baseName + ".webp";
+                    destPath = Path.Combine(uploadsDir, fileName);
+                    await ImageEngine.SaveAsync(image, destPath, PictureFormat.Webp, 80);
+                    outMime = "image/webp";
+                    converted = true;
+                }
             }
             catch (Exception ex)
             {

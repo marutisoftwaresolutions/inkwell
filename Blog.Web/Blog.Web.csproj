@@ -37,11 +37,20 @@
 
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="QRCoder" Version="1.8.1" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
-    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="2.1.7" />
-    <PackageReference Include="SixLabors.ImageSharp.Web" Version="3.2.0" />
+    <!-- Pictures: SkiaSharp (MIT; native components under the licences in Assets/SkiaSharp-THIRD-PARTY-NOTICES.txt,
+         accepted by the owner 2026-12-13). The Windows native files come with SkiaSharp itself; Linux uses the
+         no-dependencies build, so the container needs no fontconfig or other system packages. All use is in
+         Services/Imaging/ImageEngine.cs. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The social card's fonts (Geist, SIL Open Font License; the site's own font as TrueType, which the picture
+         library reads and the WOFF2 web files it cannot) and the picture library's licence notices, shipped with the app. -->
+    <None Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

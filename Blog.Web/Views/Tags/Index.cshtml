@@ -86,20 +86,8 @@
 </div>
 
 <script>
-    document.getElementById('tagName').addEventListener('input', function() {
-        const slugInput = document.getElementById('tagSlug');
-        slugInput.value = this.value.toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
-    });
-
-    document.getElementById('tagSlug').addEventListener('input', function() {
-        this.value = this.value.toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
+    // The address follows the name until one is typed (InkwellDesk.bindSlug).
+    document.addEventListener('DOMContentLoaded', function () {
+        InkwellDesk.bindSlug(document.getElementById('tagSlug'), { source: document.getElementById('tagName'), follow: true });
     });
 </script>

@@ -1,7 +1,5 @@
 using Blog.Core.Domain;
 using Blog.Core.Interfaces;
-using System.Security.Cryptography;
-using System.Text;
 
 namespace Blog.Core.Services;
 
@@ -14,45 +12,38 @@ public class AuthService
         _users = users;
     }
 
-    public string HashPassword(string password)
-    {
-        // PBKDF2 with SHA-256, 100k iterations
-        using var rng = RandomNumberGenerator.Create();
-        var salt = new byte[16];
-        rng.GetBytes(salt);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(password), salt, 100_000, HashAlgorithmName.SHA256, 32);
-        return $"pbkdf2${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-    }
+    public string HashPassword(string password) => PasswordHasher.Hash(password);
 
-    public bool VerifyPassword(string password, string hash)
-    {
-        try
-        {
-            var parts = hash.Split('$');
-            if (parts.Length != 3 || parts[0] != "pbkdf2") return false;
-            var salt = Convert.FromBase64String(parts[1]);
-            var storedHash = Convert.FromBase64String(parts[2]);
-            var computed = Rfc2898DeriveBytes.Pbkdf2(
-                Encoding.UTF8.GetBytes(password), salt, 100_000, HashAlgorithmName.SHA256, 32);
-            return CryptographicOperations.FixedTimeEquals(computed, storedHash);
-        }
-        catch { return false; }
-    }
+    public bool VerifyPassword(string password, string hash) => PasswordHasher.Verify(password, hash);
 
     public async Task<(User? user, string? error)> ValidateLoginAsync(string email, string password)
     {
         var user = await _users.GetByEmailAsync(email);
-        if (user == null) return (null, "Invalid email or password.");
-
-        if (!user.IsActive) return (null, "Account is disabled.");
-
-        if (!VerifyPassword(password, user.PasswordHash))
-        {
+        // Same work and the same answer whether or not the address has an account; whether an account is
+        // disabled is said only to someone who has just given its correct password.
+        if (!PasswordHasher.VerifyOrSpendEqualTime(password, user?.PasswordHash ?? (user is null ? null : "")))
             return (null, "Invalid email or password.");
-        }
+        if (!user!.IsActive) return (null, "Account is disabled.");
+
+        await UpgradeHashAsync(user, password);
 
         return (user, null);
     }
 
+
+    /// <summary>
+    /// After a correct password: replace a hash written in the older, weaker format. Fails soft: a
+    /// sign-in never fails because the upgrade could not be saved; it is simply tried again next time.
+    /// </summary>
+    public async Task UpgradeHashAsync(User user, string password)
+    {
+        if (!PasswordHasher.NeedsRehash(user.PasswordHash)) return;
+        try
+        {
+            var upgraded = PasswordHasher.Hash(password);
+            await _users.UpdatePasswordHashAsync(user.Id, upgraded);
+            user.PasswordHash = upgraded;
+        }
+        catch { /* fail open: the old hash still verifies */ }
+    }
 }

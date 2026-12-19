@@ -502,9 +502,20 @@ public class OperatorAdditionsTests : IClassFixture<WebApplicationFactory<Progra
 
         // On with a list: each listed person, not the author.
         var toList = new RecordingEmail(true);
-        await Notifier(new UserSettings { CommentNotifyEnabled = true, CommentNotifyEmails = "a@example.org, b@example.org" }, toList)
+        await Notifier(new UserSettings { CommentNotifyEnabled = true, CommentNotifyEmails = "a@example.org, b@example.org" }, toList, Config(("CanonicalHost", "www.example.org")))
             .NotifyAsync(CommentRequest(), Guid.NewGuid(), comment, post);
         Assert.Equal(new[] { "a@example.org", "b@example.org" }, toList.Sent.Select(m => m.ToEmail).ToArray());
+
+        // A site that has not been told its own address sends no notice at all: the only address on offer is
+        // the Host header of an anonymous request ("attacker.example" here), and that never goes into a mail.
+        var noAddress = new RecordingEmail(true);
+        await Notifier(new UserSettings { CommentNotifyEnabled = true }, noAddress).NotifyAsync(CommentRequest(), Guid.NewGuid(), comment, post);
+        Assert.Empty(noAddress.Sent);
+        // Naming the hosts the site answers on is enough: the framework has then already refused any other Host.
+        var hostsNamed = new RecordingEmail(true);
+        await Notifier(new UserSettings { CommentNotifyEnabled = true }, hostsNamed, Config(("AllowedHosts", "attacker.example")))
+            .NotifyAsync(CommentRequest(), Guid.NewGuid(), comment, post);
+        Assert.Single(hostsNamed.Sent);
 
         // A reply written by signed-in staff is not announced; nor is anything when no mail server is set up.
         var staff = new RecordingEmail(true);

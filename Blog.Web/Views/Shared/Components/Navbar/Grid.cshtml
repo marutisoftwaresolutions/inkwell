@@ -6,7 +6,7 @@
 @* GRID — Symmetric 3-column layout: [icons|name] · [logo] · [name|icons] *@
 <header x-data="{ mobileOpen: false }"
         class="sticky top-0 z-50 w-full border-b"
-        style="background: var(--background); border-color: var(--border);">
+        style="background: var(--bg); border-color: var(--border);">
 
     <div class="container xl:max-w-6xl mx-auto px-4">
         <div class="grid grid-cols-3 items-center" style="height: 4rem;">
@@ -14,10 +14,10 @@
             @* Column 1: site name (left) *@
             <div class="flex items-center justify-start">
                 <a href="/" class="flex flex-col leading-none hover:opacity-70 transition-opacity">
-                    <span class="text-lg md:text-xl font-bold tracking-tight" style="color: var(--foreground); font-family: var(--font-sans);">@Model.SiteName.ToUpper()</span>
+                    <span class="text-lg md:text-xl font-bold tracking-tight" style="color: var(--fg); font-family: var(--font-sans);">@Model.SiteName.ToUpper()</span>
                     @if (!string.IsNullOrEmpty(Model.Tagline))
                     {
-                        <span class="text-[9px] uppercase tracking-[0.2em] font-medium hidden md:block" style="color: var(--muted-foreground);">@Model.Tagline</span>
+                        <span class="text-[9px] uppercase tracking-[0.2em] font-medium hidden md:block" style="color: var(--fg-meta);">@Model.Tagline</span>
                     }
                 </a>
             </div>
@@ -27,7 +27,7 @@
                 @if (!string.IsNullOrEmpty(Model.SiteLogoUrl))
                 {
                     <a href="/" class="hover:opacity-80 transition-opacity">
-                        <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="h-9 md:h-11 w-auto object-contain" />
+                        <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="ink-logo h-9 md:h-11 w-auto object-contain" />
                     </a>
                 }
             </div>
@@ -39,7 +39,7 @@
                 <div class="relative" x-data="{ pagesOpen: false }">
                     <button @@click="pagesOpen = !pagesOpen" @@click.outside="pagesOpen = false"
                             class="w-9 h-9 rounded-lg flex items-center justify-center hover:opacity-70 transition-opacity border"
-                            style="border-color: var(--border); color: var(--foreground); background: transparent;"
+                            style="border-color: var(--border); color: var(--fg); background: transparent;"
                             title="Pages">
                         <i class="bi bi-grid-3x3-gap text-sm"></i>
                     </button>
@@ -50,20 +50,20 @@
                          x-transition:leave="transition ease-in duration-150"
                          x-transition:leave-start="opacity-100 scale-100"
                          x-transition:leave-end="opacity-0 scale-95"
-                         style="display:none; background: var(--card); border-color: var(--border);"
+                         style="display:none; background: var(--surface); border-color: var(--border);"
                          class="absolute end-0 top-full mt-2 min-w-52 rounded-xl shadow-lg border overflow-hidden z-50">
-                        <div class="px-4 py-2 text-[9px] uppercase tracking-[0.3em] font-semibold border-b" style="border-color: var(--border); color: var(--muted-foreground); background: var(--muted);">Pages</div>
+                        <div class="px-4 py-2 text-[9px] uppercase tracking-[0.3em] font-semibold border-b" style="border-color: var(--border); color: var(--fg-meta); background: var(--surface);">Pages</div>
                         <a href="/"
                            class="flex items-center gap-3 px-4 py-3 text-sm font-semibold hover:opacity-70 border-s-[3px]"
-                           style="border-inline-start-color: var(--primary); color: var(--foreground); border-bottom: 1px solid var(--border);">
-                            <i class="bi bi-house-fill text-xs" style="color: var(--primary);"></i> Home
+                           style="border-inline-start-color: var(--link); color: var(--fg); border-bottom: 1px solid var(--border);">
+                            <i class="bi bi-house-fill text-xs" style="color: var(--link);"></i> Home
                         </a>
                         @foreach (var p in sortedPages)
                         {
                             <a href="@p.Href" target="@(p.OpenInNewTab ? "_blank" : null)" rel="@(p.OpenInNewTab ? "noopener" : null)"
                                class="flex items-center gap-3 px-4 py-3 text-sm font-medium hover:opacity-70 border-s-[3px] border-s-transparent hover:border-s-primary"
-                               style="color: var(--foreground); border-bottom: 1px solid var(--border);">
-                                <i class="bi bi-file-text text-xs" style="color: var(--muted-foreground);"></i> @if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title
+                               style="color: var(--fg); border-bottom: 1px solid var(--border);">
+                                <i class="bi bi-file-text text-xs" style="color: var(--fg-meta);"></i> @if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title
                             </a>
                         }
                     </div>
@@ -75,7 +75,7 @@
                 {
                     <a href="/admin/dashboard"
                        class="hidden md:flex items-center px-4 h-9 rounded-lg text-xs font-bold uppercase tracking-wider hover:opacity-80 transition-opacity"
-                       style="background: var(--primary); color: var(--primary-foreground);">
+                       style="background: var(--fg); color: var(--bg);">
                         Dashboard
                     </a>
                 }
@@ -83,7 +83,7 @@
                 @* Mobile *@
                 <button @@click="mobileOpen = !mobileOpen" :aria-expanded="mobileOpen" aria-label="Open menu"
                         class="md:hidden w-9 h-9 rounded-lg flex items-center justify-center border"
-                        style="border-color: var(--border); color: var(--foreground);">
+                        style="border-color: var(--border); color: var(--fg);">
                     <i class="bi bi-list text-lg" aria-hidden="true"></i>
                 </button>
             </div>
@@ -91,16 +91,16 @@
     </div>
 
     @* Mobile menu *@
-    <div x-show="mobileOpen" x-transition class="md:hidden border-t" style="background: var(--background); border-color: var(--border);">
+    <div x-show="mobileOpen" x-transition class="md:hidden border-t" style="background: var(--bg); border-color: var(--border);">
         <div class="px-4 py-3 flex flex-col gap-1">
-            <a href="/" class="px-3 py-2.5 rounded-lg text-sm font-medium hover:opacity-70" style="background: var(--muted); color: var(--foreground);">Home</a>
+            <a href="/" class="px-3 py-2.5 rounded-lg text-sm font-medium hover:opacity-70" style="background: var(--surface); color: var(--fg);">Home</a>
             @foreach (var p in sortedPages)
             {
-                <a href="@p.Href" target="@(p.OpenInNewTab ? "_blank" : null)" rel="@(p.OpenInNewTab ? "noopener" : null)" class="px-3 py-2.5 rounded-lg text-sm hover:opacity-70" style="background: var(--muted); color: var(--foreground);">@if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title</a>
+                <a href="@p.Href" target="@(p.OpenInNewTab ? "_blank" : null)" rel="@(p.OpenInNewTab ? "noopener" : null)" class="px-3 py-2.5 rounded-lg text-sm hover:opacity-70" style="background: var(--surface); color: var(--fg);">@if (p.Depth > 0) { <span aria-hidden="true">— </span> }@p.Title</a>
             }
             @if (User.Identity != null && User.Identity.IsAuthenticated)
             {
-                <a href="/admin/dashboard" class="mt-1 px-3 py-2.5 rounded-lg text-sm font-semibold text-center hover:opacity-80" style="background: var(--primary); color: var(--primary-foreground);">Dashboard</a>
+                <a href="/admin/dashboard" class="mt-1 px-3 py-2.5 rounded-lg text-sm font-semibold text-center hover:opacity-80" style="background: var(--fg); color: var(--bg);">Dashboard</a>
             }
         </div>
     </div>

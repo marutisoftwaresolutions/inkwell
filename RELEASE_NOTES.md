@@ -1,120 +1,125 @@
-# Inkwell v1.1.0
+# Inkwell v1.1.1
 
-**Release date:** 2026-11-22
-**Type:** Feature release (schema additions apply on startup; existing sites keep their layout, theme, content and settings; three behaviours change on upgrade, see Upgrade notes)
+**Release date:** 2026-12-14
+**Built and tested on:** .NET 10.0.16 (Inkwell runs on the .NET runtime on your server: keep it at this patch level or newer, see "Keeping .NET patched" in the README)
+**Type:** Security and fix release (schema additions apply on startup; existing sites keep their layout, theme, content and settings; a few behaviours change on upgrade, see Upgrade notes)
 
-**Build your website.** Inkwell was a complete blog. v1.1.0 makes it a complete website with a blog:
-section blocks for marketing pages, a starter site chosen at install, API keys and an MCP endpoint so
-scripts and AI assistants can work with your own permissions. It also repairs a new user's first ten
-minutes, and closes several security faults. **If other people have accounts on your site, upgrade:**
-in every earlier release an Author could create an Admin account by sending the Users form by hand.
+**Close what v1.1.0 left open.** This release replaces the image library whose advisories v1.1.0 had to
+accept, fixes a long list of security faults (several found by a full end-to-end and penetration test), makes posts by
+every writer appear on a multi-author site, and makes public pages ask the database far less.
+**Upgrade every install:** in every earlier release anyone could create an Admin account on an installed
+site through the setup wizard's own actions.
 
 ## Highlights
 
-### 🧱 Build a website, not only a blog
+### 🔒 Security
 
-- **Section blocks for pages.** Eight new blocks in the page builder: columns (2 to 4), feature grid,
-  call to action, testimonials, pricing table, questions and answers, contact section and logo strip.
-  They take their colours from the theme, so they follow every layout, colour preset and the dark scheme.
-- **Starter sites in the setup wizard.** Start empty, or with a Blog, a Business site with a blog, a
-  Portfolio or a Newsletter. A starter sets a layout and preset and adds a few pages whose text is
-  marked as placeholder. It never overwrites a page or a theme you already have.
-- **Your own colours on the public site.** Theme → Colours has a new choice, "Reader colours come
-  from". Until now the colour pickers saved without changing anything a reader could see.
-- **Nested categories, and descriptions for categories and tags.** A parent category lists its
-  subcategories' posts; a description shows above the list and becomes the page's meta description.
-- **Custom code and CSS**, a **Contact button**, **Share links under posts** and **Maintenance mode**.
+- **The setup wizard can no longer create an account on an installed site.** After upgrading, review
+  Admin → Users for an Admin you do not recognise (username `admin`, display name `Administrator`).
+- **Post and page bodies from anyone but an Admin are cleaned before they are stored**, so a writer can
+  no longer save a script that runs in an administrator's browser.
+- **Emailed links use the site's own address**, never the Host header a request chose, so a forged
+  "forgot password" request cannot send a real reset link pointing at someone else's domain.
+- **"Sign out" ends the sign-in on the server**, a Desk sign-in lasts eight hours from the last activity
+  as documented and at most 30 days, and changing your email or password needs your current password.
+- **Wrong two-factor codes count against the account**, sign-in no longer reveals which addresses have
+  accounts, and a site always keeps one active Admin.
+- **The firewall reads proxy headers from the end your own proxies wrote**, with a new setting for how
+  many proxies sit in front of the site.
+- **Imports are safer:** pictures named in an imported file cannot reach your server's own network, and
+  a small ZIP can no longer unpack into gigabytes of memory.
+- **Docker** no longer connects to SQL Server as `sa`, and no longer copies a local settings file into
+  the image.
 
-### 🚀 A first run that works
+### 🖼️ A new image library
 
-- **First-run database setup.** On first start Inkwell creates the database when it does not exist and
-  applies the complete schema when it is empty. An existing install is never touched.
-- **A new install opens the setup wizard**, and the wizard now finishes: it used to end on an error and
-  create no roles.
-- **The Quick Start works as written** (`dotnet run --project Blog.Web`).
-- **Tests and CI.** A `Build and test` workflow runs the whole suite on every push, with a database and
-  without one; a fresh clone reports no failures.
+- **SkiaSharp (MIT, no licence key) replaces ImageSharp**, and the six advisories v1.1.0 accepted go with
+  it. Only JPEG, PNG, GIF, WebP and BMP are opened, decided from the file's first bytes.
+- **Camera photos are stored upright, animated GIFs stay animated, a damaged picture is refused**, and
+  social cards are drawn with Inkwell's own fonts on every server.
 
-### ✍️ Writing and editing
+### ✍️ Multi-author sites
 
-- **Trash for posts**, **Duplicate a post or page**, **Unlisted posts** and **Notes on a post**.
-- **Draft recovery in the editors.** Unsaved work is kept in your browser every 15 seconds and offered
-  back after a crash or an expired sign-in.
-- **Callout, toggle and bookmark blocks.**
-- **Crop and replace images**, replace any library file while keeping its address, and an
-  **Unused files report**.
-- **Site search finds more and ranks it.** Each word must appear, in any order; title matches come first.
+- **Posts by Authors and Editors now appear in every listing**: home, category, tag and series pages,
+  the feed, the sitemap and `llms-full.txt`. Categories, tags and series are one set for the whole site,
+  managed by Admins and Editors.
+- **Authors moderate only the comments on their own posts.**
 
-### 🤖 API keys and AI assistants
+### ⚡ Faster and lighter
 
-- **API keys.** Profile → API keys: named, scoped (read, write drafts, publish, moderate comments),
-  with an expiry. A key never exceeds its owner's permissions, is stored only as a hash, and is named
-  in the audit trail.
-- **MCP endpoint for AI assistants.** With Settings → AI assistants switched on, `/mcp` lets an
-  assistant holding a key read content, create drafts and, with a key that may publish, publish. Off
-  by default. No tool deletes, and none touches settings, users, themes or media.
-- **Pages and subscribers over the API**, an **OpenAPI document** at `/api/v1/openapi.json`, and
-  **Posts as Markdown** at each post's address with `.md` added.
-
-### 📬 Newsletter and measurement
-
-- **Welcome emails.** Up to three automatic emails after a reader confirms, sent only to people who
-  confirm after you switch one on.
-- **Newsletter deliverability.** Permanently refused addresses move to a Bounced state, and a sender
-  check reads your domain's mail records.
-- **Goals** in Analytics (page visits, link clicks, sign-ups, form submissions, with CSV download),
-  **AI-assistant visits**, and **which pages bring subscribers**.
+- **Public pages ask the database far less**: on a sample site the home page went from 27 database
+  commands to 12 and a post page from 28 to 15. Four new indexes speed up the content tables.
+- **Searches are limited to 30 a minute per address**, and "not found" errors are recorded in batches,
+  so a scanner can no longer keep the database busy.
 
 ### 🛠️ Running the site
 
-- **Scheduled scripts** and **job controls on the Dashboard**: pause, resume, re-time or run any
-  built-in job without a redeploy.
-- **Health endpoints** (`/health/live`, `/health/ready`), a runtime-version warning and a backup check.
-- **Geo-IP lookup can be switched off** (`Analytics:GeoIpLookup`).
+- **Automatic backups** (`Backups:EveryDays`) and an **optional redirect from HTTP to HTTPS**
+  (`Security:HttpsRedirect`), both off until you set them.
+- **AI crawlers grouped by what they are for** in Admin → AI Crawlers and `robots.txt`: AI search,
+  pages a person asked an assistant to read, training and advertising. The crawler list matches what the
+  operators published in December 2026, and visits from Anthropic, Amazon, DuckDuckGo and more Google
+  agents are checked against the addresses those operators publish.
+- **The importer's warnings appear before you import**, and Ghost imports no longer leave
+  `__GHOST_URL__` in posts.
+- **Editor fixes:** preview links open the post, editing a title no longer moves a published post's
+  address, "Save Draft" on a live post asks first, and a refused save keeps your categories and tags.
+- **A post keeps its categories and tags:** an API update that leaves them out no longer removes them,
+  and a save naming a category that no longer exists is refused before anything changes.
+- **IndexNow sends the pages that list a post** (home, its category archives and indexable tag
+  archives, and any an edit took it out of), and scheduled posts are sent when they go live (needs
+  `CanonicalHost`).
 
-### 🔒 Security
+### 📖 Reading
 
-- **Only an Admin can add accounts, change roles or disable accounts.** The server accepted these
-  requests from any Author.
-- **Uploads can no longer be served as a web page.** The stored extension always belongs to the
-  checked type; profile photos are re-encoded; SVG uploads are sanitised; a file that only claims to
-  be a picture, or declares an enormous one, is refused.
-- **Security headers on every response**, with a content security policy in report-only mode by default.
-- **TIFF files are never decoded, and known advisories in dependencies are listed.** The image library
-  (ImageSharp 3.1.12) has six published advisories that are fixed only in a version that needs a licence
-  key to build. Five are in code Inkwell cannot reach: TIFF is switched off, and one filter is never
-  called. One, in colour-profile parsing (GHSA-gwg2-r3hj-4w44), remains open; it needs a signed-in
-  account that may upload, or an Admin-run import. `.github/accepted-advisories.txt` gives the reason
-  for each, and the build fails on any advisory not listed there.
-- **A role change or password reset takes effect at once:** sessions end, and a reset revokes the
-  account's API keys. Five wrong passwords in 15 minutes impose a wait.
+- **Every reader page follows the chosen preset**, dark ones included: headers and footers in all
+  styles, post and CMS pages, author and series pages, home layouts, sidebars and the 410 page. On a
+  dark header the site logo sits on a small light plate.
+- **Post and CMS pages line up in one column with a sidebar** on wide screens ("At a glance" and
+  "On this page" beside the text); wide tables scroll instead of squeezing.
+- **Readable text in every reader preset:** dates, bylines, captions and links reach 4.5:1 contrast in
+  all sixteen presets, in both colour schemes, checked in a real browser on all 20 home layouts.
 
 ## Upgrade notes
 
-- **Schema changes apply on startup.** Four new tables (`ScheduledScripts`, `ApiKeys`, `PostNotes`,
-  `GoalCounts`) and new columns on `Jobs`, `Users`, `Members`, `Posts`, `Categories` and `Tags`. To
-  apply them by hand, run the dated `DBScripts/2026-11-*.sql` files in name order; each is safe to
-  re-run. `DBScripts/init.sql` builds the complete schema on an empty database (verified before this
-  release by a `sys.columns` diff in both directions).
-- **Check Settings → Comments before upgrading a live site.** "Hold comments for approval" now takes
-  effect. A site with the box unticked starts publishing comments that pass the spam filter without
-  review; comments with a link are still held.
-- **Deleting a post moves it to Trash**, in the Desk and over the API. Delete it again from Trash to
-  remove it for good. An API key now needs the publish scope to delete.
-- **Security headers are on by default.** The content security policy only reports. If something in
-  front of Inkwell already sets these headers, or you embed the site in a frame on another domain, see
-  `Security:Headers:*` in the README.
-- **Review accounts and uploads if you have untrusted users.** Check Users and the Audit Trail for
-  accounts or role changes you do not recognise, and `wwwroot/uploads/avatars` and the media folders
-  for files that are not pictures or documents.
-- **TIFF images get no resized copies.** An imported or existing `.tif` file is still served as it
-  is, but the resizer no longer reads or writes TIFF. Uploads never accepted TIFF.
-- **Give upload rights only to people you trust** until the image library is upgraded: one advisory in
-  it remains open (see Security above).
-- **Public pages carry `<meta name="generator" content="Inkwell">`**, with no version. Set
-  `Site:GeneratorTag` to `false` to leave it out.
-- **New settings are off by default:** the MCP endpoint, maintenance mode, share links, the contact
-  button, custom code, comment emails, welcome emails and the newsletter draft on publish.
+- **Update the server's .NET runtime to 10.0.16 or later.** Microsoft's 10.0.16 (2026-12-08) is a
+  security release. The Dashboard warns on 10.0.15 or older. Docker images pick it up when rebuilt.
+- **Set `CanonicalHost` before upgrading a production site** (or list your hosts in `AllowedHosts`). A
+  production site with neither sends no password-reset, newsletter-confirmation or comment email until
+  one is set, and the Dashboard says so. The Docker setup already sets it. With IndexNow on, scheduled
+  posts are sent only when `CanonicalHost` is set.
+- **Docker: set `MSSQL_APP_PASSWORD` in `.env` before upgrading** (see `.env.example`); `docker compose
+  up` stops with a message until it is set. Rebuild any image that was built from a folder containing
+  `Blog.Web/appsettings.json`, and treat the secrets in a shared image as disclosed.
+- **Review Admin → Users** for an Admin account you do not recognise (see Security above).
+- **If you trust proxy headers and have more than one proxy in front** (for example a CDN and a local
+  reverse proxy), set Admin → Security → **Proxies in front of the site** to match.
+- **Schema changes apply on startup.** One new table (`EndedSessions`) and four new indexes, and on a
+  self-hosted site categories, tags and series created by other accounts move to the site owner. To
+  apply them by hand, run the dated `DBScripts/2026-11-29_*.sql` and `DBScripts/2026-12-13_*.sql`
+  files in name order; each is safe to re-run. `DBScripts/init.sql` builds the complete schema on an
+  empty database (verified before this release by a `sys.columns` diff in both directions and in order).
+- **If some tables show under a schema other than `dbo`** (for example `[youruser].[Series]`), your
+  host gave the database user another default schema. From this release every table is created in
+  `dbo`. Move existing ones with `ALTER SCHEMA dbo TRANSFER <schema>.<table>;` and run
+  `ALTER USER <user> WITH DEFAULT_SCHEMA = dbo;` once; take a backup first.
+- **Existing posts are not rewritten** by the new body cleaning. On a multi-author site, review posts
+  written by non-administrators, or open and save them once.
+- **Sign-ins made before upgrading keep their normal expiry**; "Sign out everywhere else" still ends
+  them at once. After that, every Desk sign-in lasts at most 30 days.
+- **On a self-hosted site, Authors no longer manage categories, tags and series.** They still choose
+  categories and type tags on their own posts.
+- **The home page meta description is now your own site description** from Settings. If you relied on
+  the old wording, put the sentence you want there.
+- **If you deploy by copying files,** delete `wwwroot/lib/bootstrap`, `wwwroot/lib/jquery`,
+  `wwwroot/lib/jquery-validation`, `wwwroot/lib/jquery-validation-unobtrusive` and
+  `wwwroot/css/theme-standard.css` from the server: a copy adds files, it never removes them.
+- **`?width=` and `?height=` on a picture address no longer resize it**; the original picture is served.
+  No page, theme or feed used them.
+- **New settings are off or unchanged by default:** the HTTPS redirect, automatic backups, and
+  `ReCaptcha:WhenUnavailable` (accepts the form when Google cannot be reached, as before).
+- **Docker: new installs run SQL Server Express** with a 1024 MB memory limit; an existing database
+  volume keeps its edition.
 - **Backward-compatible otherwise.** Layouts, presets and existing settings are unchanged.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the complete list.

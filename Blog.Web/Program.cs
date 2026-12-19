@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
-using SixLabors.ImageSharp.Web.DependencyInjection;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,8 +42,8 @@ builder.Services.AddInfrastructure(connStr);
 
 // ── Core Services ─────────────────────────────────────────────────────────────
 builder.Services.AddScoped<PostService>();
-builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<AuditService>();
+builder.Services.AddScoped<Blog.Web.Services.SiteScope>();   // one site (self-hosted) or one site per account (cloud): taxonomy owner and listing scope
 builder.Services.AddScoped<Blog.Web.Services.StarterSiteService>();   // setup wizard: starter sites
 builder.Services.AddSingleton<Blog.Web.Services.DnsTxtLookup>();   // sender check (SPF, DKIM, DMARC), admin-started only
 builder.Services.AddHttpContextAccessor();
@@ -89,13 +88,47 @@ catch (Exception)
 builder.Services.AddSingleton<Blog.Web.Services.Jobs.JobScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Blog.Web.Services.Jobs.JobScheduler>());
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.CrawlerVisitRetentionJob>();
+builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.ErrorLogRetentionJob>();        // Error Monitor rows not seen for 90 days
+// 4xx errors are counted in memory and written in batches (the same exception as TrafficRecorder: bounded, single-flight, fail-open).
+builder.Services.AddSingleton<Blog.Web.Services.ErrorLogRecorder>();
+// Searches per address (SearchRateLimit): the framework's own fixed-window limiter, partitioned by the address the
+// firewall resolves. Every other request gets no limiter at all.
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    {
+        var req = ctx.Request;
+        if (!Blog.Core.Services.SearchRateLimit.IsSearch(req.Method, req.Path.Value, req.Query["q"], req.Query["search"]))
+            return System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("not-a-search");
+        var address = ctx.RequestServices.GetRequiredService<Blog.Web.Services.Security.IpFirewallService>().ResolveClientIp(ctx);
+        if (!Blog.Core.Services.SearchRateLimit.AppliesTo(address))
+            return System.Threading.RateLimiting.RateLimitPartition.GetNoLimiter("own-network");
+        return System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("search:" + address, _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = Blog.Core.Services.SearchRateLimit.PerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        });
+    });
+    options.OnRejected = async (context, token) =>
+    {
+        var response = context.HttpContext.Response;
+        response.StatusCode = StatusCodes.Status429TooManyRequests;
+        response.Headers.RetryAfter = "60";
+        response.Headers.CacheControl = "no-store";
+        response.ContentType = "text/plain; charset=utf-8";
+        await response.WriteAsync(Blog.Core.Services.SearchRateLimit.Refusal, token);
+    };
+});
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.CrawlerVisitRollupJob>();      // daily crawler summary for AI Crawlers (ADR-0037)
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.PageViewRollupJob>();          // daily page-view summary for Analytics (ADR-0037)
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.PageViewRetentionJob>();       // PageViewRetentionDays; off by default
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.PasswordResetTokenPruneJob>();
+builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.EndedSessionPruneJob>();
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.OgCachePruneJob>();
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.WelcomeSequenceJob>();         // welcome emails after a reader confirms
 builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.WebhookDeliveryJob>();
+builder.Services.AddScoped<Blog.Core.Interfaces.IScheduledJob, Blog.Web.Services.Jobs.IndexNowScheduledJob>();     // scheduled posts to IndexNow when they go live (needs CanonicalHost)
 builder.Services.AddScoped<Blog.Web.Services.Jobs.WebhookDeliveryJob>();
 // Webhooks: publishing only queues (WebhookPublisher); the job above sends through the SSRF-guarded sender.
 builder.Services.AddScoped<Blog.Web.Services.Webhooks.WebhookPublisher>();
@@ -111,7 +144,9 @@ builder.Services.AddSingleton(sp =>
     var folder = builder.Configuration["Backups:Path"];
     if (string.IsNullOrWhiteSpace(folder)) folder = Path.Combine(env.ContentRootPath, "App_Data", "backups");
     var keep = builder.Configuration.GetValue<int?>("Backups:Keep") ?? 10;
-    return new Blog.Web.Services.Backups.BackupPaths(folder, Path.Combine(env.WebRootPath, "uploads"), Math.Max(1, keep));
+    // Automatic backups: every N days (Backups:EveryDays), off when absent or 0 (BackupSchedule).
+    var everyDays = Blog.Core.Services.BackupSchedule.Normalize(builder.Configuration.GetValue<int?>("Backups:EveryDays"));
+    return new Blog.Web.Services.Backups.BackupPaths(folder, Path.Combine(env.WebRootPath, "uploads"), Math.Max(1, keep), everyDays);
 });
 builder.Services.AddScoped<Blog.Web.Services.Backups.BackupService>();
 // Content export (ADR-0020): WordPress WXR / Ghost ZIP downloads, written to App_Data/exports and deleted on close.
@@ -189,7 +224,12 @@ builder.Services.AddHttpClient<Blog.Web.Services.Import.ImageImportService>(c =>
     c.Timeout = TimeSpan.FromSeconds(20);
     c.MaxResponseContentBufferSize = 20 * 1024 * 1024; // 20 MB cap per image
     c.DefaultRequestHeaders.UserAgent.ParseAdd("InkwellImporter/1.0");
-});
+})
+// The image addresses come from the imported file, which is somebody else's text. The handler refuses private
+// and loopback addresses at the moment of connecting and never follows a redirect, so a picture link cannot be
+// used to make this server call something on its own network (checking the address before the request was not
+// enough: the answer could redirect, or the name could resolve differently the second time).
+.ConfigurePrimaryHttpMessageHandler(() => Blog.Web.Services.PublicNetwork.Handler());
 builder.Services.AddScoped<Blog.Web.Services.Import.ImportProcessor>();
 
 // ── Multi-Tenancy ─────────────────────────────────────────────────────────────
@@ -216,6 +256,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddSingleton<ApiTokenService>();
 // Per-account wait after repeated wrong passwords (in memory; the IP firewall covers per-address guessing).
 builder.Services.AddSingleton<Blog.Core.Services.SignInThrottle>();
+builder.Services.AddSingleton<Blog.Core.Services.SignupLimit>();   // newsletter sign-ups per address, confirmation mails per email
 
 builder.Services.AddAuthorization(options =>
 {
@@ -229,15 +270,24 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("CanDeletePosts", policy => policy.RequireClaim("Permission", "posts.delete"));
     options.AddPolicy("CanManagePages", policy => policy.RequireClaim("Permission", "pages.manage"));
     options.AddPolicy("CanManageComments", policy => policy.RequireClaim("Permission", "comments.manage"));
-    options.AddPolicy("CanManageCategories", policy => policy.RequireClaim("Permission", "categories.manage"));
-    options.AddPolicy("CanManageTags", policy => policy.RequireClaim("Permission", "tags.manage"));
+    // Categories, tags and series: on a self-hosted site they are one set shared by every writer, so only Admins and
+    // Editors manage them (an Author still tags their own posts in the editor). Cloud mode: the permission alone.
+    var sharedTaxonomyCloud = string.Equals(builder.Configuration["DeploymentMode"], "Cloud", StringComparison.OrdinalIgnoreCase);
+    options.AddPolicy("CanManageCategories", policy => policy.RequireClaim("Permission", "categories.manage")
+        .RequireAssertion(ctx => Blog.Core.Services.SiteScopeRules.MayManageSharedTaxonomy(sharedTaxonomyCloud, ctx.User.IsInRole("Admin") || ctx.User.IsInRole("Editor"))));
+    options.AddPolicy("CanManageTags", policy => policy.RequireClaim("Permission", "tags.manage")
+        .RequireAssertion(ctx => Blog.Core.Services.SiteScopeRules.MayManageSharedTaxonomy(sharedTaxonomyCloud, ctx.User.IsInRole("Admin") || ctx.User.IsInRole("Editor"))));
     options.AddPolicy("CanManageMedia", policy => policy.RequireClaim("Permission", "media.manage"));
     options.AddPolicy("CanManageSettings", policy => policy.RequireClaim("Permission", "settings.manage"));
     options.AddPolicy("CanManageThemes", policy => policy.RequireClaim("Permission", "themes.manage"));
 });
 builder.Services.AddControllersWithViews();
+// The anti-forgery cookie follows the sign-in cookie: marked Secure whenever the request is HTTPS. The framework
+// default (None) sent it without the flag even over HTTPS (E2E + VAPT pass, 2026-12-13).
+builder.Services.AddAntiforgery(o => o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest);
 builder.Services.AddMemoryCache();
-// Page views and crawler visits are buffered in memory and written in batches (PageViewMiddleware).
+// Page views (recorded by the page-view beacon) and crawler visits (CrawlerVisitMiddleware) are buffered in
+// memory by TrafficRecorder and written in batches.
 builder.Services.AddSingleton<Blog.Web.Services.CrawlerVerifier>();
 // Reader IPs are pseudonymised with a per-install secret kept beside the key ring (ADR-0015).
 builder.Services.AddSingleton(sp => new Blog.Web.Services.IpHasher(keysPath,
@@ -251,10 +301,6 @@ builder.Services.AddSingleton<Blog.Web.Services.CommentNoticeThrottle>();
 builder.Services.AddScoped<Blog.Web.Services.CommentNotifier>();
 builder.Services.AddSingleton<Blog.Web.Services.TrafficRecorder>();
 builder.Services.AddRouting(options => options.LowercaseUrls = true);
-// TIFF is not a format this site reads or writes (ImageFormatPolicy says why). The shared configuration loses its
-// TIFF detector, and the on-request resizer gets a configuration that has no TIFF at all.
-Blog.Web.Services.ImageFormatPolicy.Apply();
-builder.Services.AddImageSharp(options => options.Configuration = Blog.Web.Services.ImageFormatPolicy.WithoutTiff());
 
 var oldUploads = Path.Combine(builder.Environment.ContentRootPath, "Uploads");
 var newUploads = Path.Combine(builder.Environment.ContentRootPath, "wwwroot", "uploads");
@@ -287,6 +333,8 @@ app.Lifetime.ApplicationStopping.Register(() =>
     catch { /* shutting down */ }
     try { app.Services.GetRequiredService<Blog.Web.Services.GoalRecorder>().FlushAsync().Wait(TimeSpan.FromSeconds(3)); }
     catch { /* analytics must never block shutdown */ }
+    try { app.Services.GetRequiredService<Blog.Web.Services.ErrorLogRecorder>().FlushAsync().Wait(TimeSpan.FromSeconds(3)); }
+    catch { /* the Error Monitor must never block shutdown */ }
 });
 
 var startupWarnings = app.Services.GetRequiredService<Blog.Web.Services.StartupWarnings>();
@@ -302,6 +350,12 @@ else
     app.Logger.LogInformation("Data Protection keys persisted at {Path}.", keysPath);
 if (ApiTokenService.ConfigProblem(builder.Configuration) is { } jwtProblem)
     startupWarnings.Add(jwtProblem + " The Desk is not affected.");
+// Emails that carry a link need an address the site trusts as its own (TrustedOrigin); say so when there is none.
+if (Blog.Core.Services.TrustedOrigin.Problem(app.Environment.IsDevelopment(), app.Configuration["CanonicalHost"], app.Configuration["AllowedHosts"]) is { } originProblem)
+{
+    app.Logger.LogWarning("{Problem}", originProblem);
+    startupWarnings.Add(originProblem);
+}
 
 // Deploy hygiene — shadowed routes. Static-file middleware runs BEFORE routing, so a file left in
 // wwwroot at the same path as a mapped endpoint silently replaces it: the route still exists,
@@ -354,8 +408,21 @@ using (var scope = app.Services.CreateScope())
         var migrator = scope.ServiceProvider.GetRequiredService<MigrationService>();
         migrator.RunAsync().Wait();
         foreach (var deferred in migrator.Deferred) startupWarnings.Add(deferred);
+        // A failed upgrade step used to leave only a log line; the site then failed page by page with no clue why.
+        if (migrator.Failures.Count > 0)
+            startupWarnings.Add($"The database upgrade did not finish: {migrator.Failures.Count} step{(migrator.Failures.Count == 1 ? "" : "s")} failed, so features that need {(migrator.Failures.Count == 1 ? "it" : "them")} may fail. " +
+                $"First: {migrator.Failures[0]}. The full errors are in the application log under \"{Blog.Infrastructure.Data.MigrationService.FailureLogPhrase}\". Fix the cause (often a permission or a full disk) and restart the site; every step is safe to run again.");
     } catch (Exception ex) {
-        app.Logger.LogError(ex, "Migration Error");
+        app.Logger.LogError(ex, Blog.Infrastructure.Data.MigrationService.FailureLogPhrase + " (startup)");
+        startupWarnings.Add("The database upgrade could not run: " + (ex.Message ?? "").Split('\n')[0] + ". See the application log.");
+    }
+
+    // A self-hosted site is one site: every category, tag and series belongs to the site owner, so every writer's
+    // posts reach the archives (SiteScopeRules). Idempotent; never in cloud mode, where each account is its own site.
+    if (!string.Equals(app.Configuration["DeploymentMode"], "Cloud", StringComparison.OrdinalIgnoreCase))
+    {
+        try { scope.ServiceProvider.GetRequiredService<Blog.Infrastructure.Data.SiteTaxonomyAdoption>().RunAsync().GetAwaiter().GetResult(); }
+        catch (Exception ex) { app.Logger.LogError(ex, "Shared categories, tags and series could not be assigned to the site owner (startup)"); }
     }
 
     try {
@@ -411,7 +478,7 @@ using (var scope = app.Services.CreateScope())
 // self-hosted IIS/Kestrel deployment (the existing default) talks to readers directly and must not
 // enable this. Behind Caddy, Kestrel only ever sees plain http and the container's bridge-network
 // address, so without this: the CanonicalHost redirect below loops forever (req.Scheme never reads
-// "https"), and every reader, the IP firewall and PageViewMiddleware all see Caddy's address
+// "https"), and every reader, the IP firewall and the page-view beacon all see Caddy's address
 // instead of the real client. Safe to trust any address here specifically because the compose
 // deployment never publishes the app's own port to the host — only Caddy's 80/443 are reachable
 // from outside, so nothing but Caddy can ever reach this middleware. (Registered as an Options
@@ -440,6 +507,12 @@ app.UseIpFirewall();
 // Defensive response headers (nosniff, referrer policy, framing, a content security policy). After the
 // firewall, before everything that produces a response, so static files and error pages carry them too.
 app.UseMiddleware<Blog.Web.Middleware.SecurityHeadersMiddleware>();
+// Plain HTTP → HTTPS on the same host, only when Security:HttpsRedirect is on (see HttpsRedirectMiddleware for why it is
+// off by default). Not added when the CanonicalHost redirect below is active: that one already sends every request to
+// HTTPS on the canonical host, and running both would make a request take two hops.
+if (Blog.Web.Middleware.HttpsRedirectMiddleware.Enabled(app.Configuration)
+    && !Blog.Web.Middleware.HttpsRedirectMiddleware.CanonicalRedirectActive(app.Configuration["CanonicalHost"], app.Environment.IsDevelopment()))
+    app.UseMiddleware<Blog.Web.Middleware.HttpsRedirectMiddleware>();
 
 // Health endpoints for a container platform or an uptime monitor, answered here, before anything that
 // needs the database, so they still answer when it is down. They say only "ok" or "unavailable": no
@@ -473,7 +546,7 @@ app.Use(async (ctx, next) =>
     await ctx.Response.WriteAsync(ok ? "ok" : "unavailable");
 });
 
-// Canonical host redirect — enforce https://www.opticalsoftware.org in production
+// Canonical host redirect: outside Development every request is sent to https on the configured host.
 var canonicalHost = app.Configuration["CanonicalHost"];
 if (!string.IsNullOrEmpty(canonicalHost) && !app.Environment.IsDevelopment())
 {
@@ -501,6 +574,8 @@ app.Use(async (ctx, next) =>
     if (!string.IsNullOrEmpty(path) && path.Length > 1
         && (HttpMethods.IsGet(ctx.Request.Method) || HttpMethods.IsHead(ctx.Request.Method))
         && !System.IO.Path.HasExtension(path)
+        // A preview link carries a mixed-case token; lowercasing it made every preview link a 404.
+        && !Blog.Core.Services.CaseSensitivePaths.Keeps(path)
         && path.Any(char.IsUpper))
     {
         var lower = path.ToLowerInvariant();
@@ -526,13 +601,24 @@ app.Use(async (ctx, next) =>
 
 app.UseStatusCodePagesWithReExecute("/error/{0}");
 
-app.UseImageSharp(); // Intercepts image requests from wwwroot automatically!
-app.UseStaticFiles(); // Core wwwroot file serving
+// Core wwwroot file serving. A file asked for with its version stamp (?v=, which asp-append-version adds and changes
+// whenever the file does) can be kept by the browser for a year: it never has to ask again until the stamp changes.
+// Without the stamp the default stays, so an unversioned file is still revalidated.
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.Context.Request.Query.ContainsKey("v"))
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+    },
+});
 
 // HEAD support for MVC routes. Runs after static files (which already handle HEAD natively) and
 // before routing, which matches methods exactly and would otherwise answer every HEAD with a 405.
 app.UseHeadRequests();
 
+// Searches per address (after the firewall, before routing, like every middleware added since).
+app.UseRateLimiter();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();

@@ -1,4 +1,4 @@
-using SixLabors.ImageSharp;
+using Blog.Web.Services.Imaging;
 
 namespace Blog.Web.Services;
 
@@ -18,7 +18,7 @@ public sealed class NotAPictureException : Exception
 /// <summary>
 /// The upload size limit bounds the file, not the picture: a one-megabyte PNG can declare tens of
 /// thousands of pixels a side and need gigabytes to decode. This reads only the header
-/// (<see cref="Image.Identify(Stream)"/>) and refuses a picture above <see cref="MaxPixels"/> or
+/// (<see cref="ImageEngine.Identify(byte[])"/>) and refuses a picture above <see cref="MaxPixels"/> or
 /// <see cref="MaxFrames"/> before anything decodes it. Every place that decodes an uploaded picture
 /// asks here first: upload, replace, crop and the responsive copies.
 /// </summary>
@@ -36,41 +36,34 @@ public static class ImageGuard
         width > 0 && height > 0 && (long)width * height <= MaxPixels && frames <= MaxFrames;
 
     /// <summary>Throws <see cref="ImageTooLargeException"/> for a picture over the limit. Bytes that are not a readable picture pass: the decoder reports those in its own way.</summary>
-    public static void Check(byte[] bytes)
-    {
-        ImageInfo? info;
-        try { info = Image.Identify(bytes); }
-        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException or NotSupportedException) { return; }
-        Require(info);
-    }
+    public static void Check(byte[] bytes) => Require(ImageEngine.Identify(bytes), bytes);
 
     /// <summary>
     /// Whether the bytes open with the signature of a PNG, JPEG, GIF or WebP file. The signature and not the decoder's
     /// verdict, so an unusual but genuine picture the decoder cannot read is still stored as it always was, while text
     /// renamed to .png is not.
     /// </summary>
-    public static bool IsPicture(byte[] bytes)
-    {
-        if (bytes is null || bytes.Length < 12) return false;
-        ReadOnlySpan<byte> b = bytes;
-        return b.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })           // PNG
-            || b.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })                                         // JPEG
-            || b.StartsWith("GIF87a"u8) || b.StartsWith("GIF89a"u8)                                  // GIF
-            || (b.StartsWith("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8));                    // WebP
-    }
+    public static bool IsPicture(byte[] bytes) =>
+        bytes is { Length: >= 12 } && ImageEngine.Sniff(bytes) is PictureFormat.Png or PictureFormat.Jpeg or PictureFormat.Gif or PictureFormat.Webp;
 
     public static void Check(string path)
     {
-        ImageInfo? info;
-        try { info = Image.Identify(path); }
-        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException or NotSupportedException) { return; }
-        Require(info);
+        var head = new byte[32];
+        int read;
+        using (var fs = File.OpenRead(path)) read = fs.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
+        Require(ImageEngine.Identify(path), head[..read]);
     }
 
-    private static void Require(ImageInfo? info)
+    private static void Require(PictureHeader? info, ReadOnlySpan<byte> head)
     {
-        if (info is null) return;
-        if (!Allows(info.Width, info.Height, Math.Max(1, info.FrameMetadataCollection.Count)))
+        if (info is null)
+        {
+            // The library could not read the header. If the header still declares an oversized picture, say so.
+            if (ImageEngine.DeclaredSize(head) is { } declared && !Allows(declared.Width, declared.Height, 1))
+                throw new ImageTooLargeException(Message);
+            return;
+        }
+        if (!Allows(info.Width, info.Height, info.Frames))
             throw new ImageTooLargeException(Message);
     }
 }

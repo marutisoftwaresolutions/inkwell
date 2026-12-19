@@ -48,6 +48,21 @@
            the webhook delivery log, import staging and password-reset links.</p>
         <p>The newest @Model.Keep backups are kept; older ones are deleted when a new one is made. Backups are stored on the server outside the
            web root, so download the ones you want to keep elsewhere.</p>
+        @{
+            var newestOk = Model.Files.Where(f => f.Problem is null).Select(f => (DateTime?)f.CreatedAtUtc).DefaultIfEmpty(null).Max();
+            var nextDue = Blog.Core.Services.BackupSchedule.NextDue(Model.EveryDays, newestOk, DateTime.UtcNow);
+        }
+        @if (Model.EveryDays > 0 && nextDue is not null)
+        {
+            <p><strong class="text-foreground">Automatic backups:</strong> one is made when the newest backup is @Model.EveryDays day@(Model.EveryDays == 1 ? "" : "s") old.
+               Next: @(nextDue <= DateTime.UtcNow ? "within the next minute" : Dates.DateTime(nextDue.Value)).
+               Set by <code>Backups:EveryDays</code> in the server's settings.</p>
+        }
+        else
+        {
+            <p><strong class="text-foreground">Automatic backups are off.</strong> To have one made every few days, set <code>Backups:EveryDays</code>
+               in the server's settings (for example <code>7</code>) and restart the site.</p>
+        }
         <p><strong class="text-foreground">To restore:</strong> install Inkwell on an empty database, copy the ZIP into the new server's backups folder
            (<code>App_Data/backups</code> unless <code>Backups:Path</code> is set), open the site and choose <em>Restore from a backup</em> on the first
            setup screen.</p>

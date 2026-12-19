@@ -275,9 +275,21 @@ public class TwoFactorTests
             var next = TwoFactor.CodeAt(secret, TwoFactor.StepAt(now) + 1);                    // the next step is within the drift window
             var withCode = await api.PostAsync("/api/v1/auth/login", new StringContent(JsonSerializer.Serialize(new { email, password, code = next }), Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.OK, withCode.StatusCode);
+
+            // Guessing the six digits: with the right password, wrong codes count against the account exactly
+            // as wrong passwords do, so the fifth one makes it wait whatever address the next try comes from.
+            StringContent Guess(string code) => new(JsonSerializer.Serialize(new { email, password, code }), Encoding.UTF8, "application/json");
+            for (var i = 0; i < Blog.Core.Services.SignInThrottle.MaxFailures; i++)
+                Assert.Equal(HttpStatusCode.Unauthorized, (await api.PostAsync("/api/v1/auth/login", Guess("00000" + i))).StatusCode);
+            var locked = await api.PostAsync("/api/v1/auth/login", Guess("000009"));
+            Assert.Equal((HttpStatusCode)429, locked.StatusCode);
+            Assert.True(locked.Headers.Contains("Retry-After"));
+            // The Desk's second step refuses too: a fresh ticket bought with the password is sent back to sign-in.
+            Assert.NotNull(factory.Services.GetRequiredService<Blog.Core.Services.SignInThrottle>().LockedFor(email, DateTime.UtcNow));
         }
         finally
         {
+            factory.Services.GetRequiredService<Blog.Core.Services.SignInThrottle>().Clear(email);
             await users.DeleteAsync(userId);
         }
     }

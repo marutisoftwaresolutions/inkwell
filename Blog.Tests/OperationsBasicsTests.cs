@@ -5,6 +5,7 @@ using System.Text.Json;
 using Blog.Core.Services;
 using Blog.Web.Services.Backups;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -23,8 +24,10 @@ public class OperationsBasicsTests : IClassFixture<WebApplicationFactory<Program
     // ── Runtime baseline ─────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData("10.0.14", false)]
-    [InlineData("10.0.15", false)]
+    [InlineData("10.0.16", false)]
+    [InlineData("10.0.17", false)]
+    [InlineData("10.0.15", true)]     // one patch behind: 10.0.16 was a security release
+    [InlineData("10.0.14", true)]
     [InlineData("10.0.6", true)]      // the April 2026 Data Protection flaw was fixed after this
     [InlineData("10.0.0", true)]
     [InlineData("11.0.0", false)]     // a line this release knows nothing about is not judged
@@ -47,6 +50,40 @@ public class OperationsBasicsTests : IClassFixture<WebApplicationFactory<Program
         Assert.Null(RuntimeBaseline.Problem(RuntimeBaseline.TestedOn));
     }
 
+    [Fact]
+    public void The_release_notes_name_the_runtime_the_release_was_tested_on()
+    {
+        // SECURITY.md promises this line in every release's notes. It is the same figure the Dashboard
+        // compares the server against, so the two can never disagree.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "RELEASE_NOTES.md"))) dir = dir.Parent;
+        var notes = File.ReadAllText(Path.Combine(dir!.FullName, "RELEASE_NOTES.md"));
+        var line = System.Text.RegularExpressions.Regex.Match(notes, @"\*\*Built and tested on:\*\* \.NET (\d+\.\d+\.\d+)");
+        Assert.True(line.Success, "RELEASE_NOTES.md needs a '**Built and tested on:** .NET 10.0.N' line.");
+        var noted = Version.Parse(line.Groups[1].Value);
+
+        // The notes describe the last release; the code may already be ahead of it, never behind.
+        Assert.True(noted <= RuntimeBaseline.TestedOn, $"The release notes claim .NET {noted}, newer than the code's tested level.");
+
+        // Once the changelog's Unreleased section is empty a release has just been cut, and its notes
+        // must quote exactly the level this code was tested on.
+        var changelog = File.ReadAllText(Path.Combine(dir.FullName, "CHANGELOG.md"));
+        var start = changelog.IndexOf("## [Unreleased]", StringComparison.Ordinal);
+        var end = changelog.IndexOf("\n## [", start + 1, StringComparison.Ordinal);
+        var unreleased = changelog[start..(end < 0 ? changelog.Length : end)];
+        if (!unreleased.Contains("\n- ", StringComparison.Ordinal))
+            Assert.Equal(RuntimeBaseline.TestedOn, noted);
+        Assert.Contains("release's notes name the .NET runtime patch level", File.ReadAllText(Path.Combine(dir.FullName, "SECURITY.md")));
+    }
+
+    [Fact]
+    public void The_suite_runs_on_at_least_the_runtime_the_release_claims()
+    {
+        // "Tested on" has to be true: the figure cannot be raised past the runtime these tests ran on.
+        // If this fails after raising TestedOn, update the .NET runtime on this machine first.
+        Assert.Null(RuntimeBaseline.Problem(Environment.Version));
+    }
+
     // ── Health ───────────────────────────────────────────────────────────────
 
     [Fact]
@@ -62,7 +99,17 @@ public class OperationsBasicsTests : IClassFixture<WebApplicationFactory<Program
     {
         var response = await _factory.CreateClient().GetAsync("/health/ready");
         var body = await response.Content.ReadAsStringAsync();
-        if (TestDatabase.Available(_factory))
+        // Ask the connection the app itself uses: with no connection string configured it falls back to
+        // LocalDB, which a Windows machine may well have, and the configured string alone cannot say so.
+        var reachable = true;
+        try
+        {
+            await using var conn = _factory.Services.GetRequiredService<Blog.Infrastructure.Data.DapperContext>().CreateSqlConnection();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await conn.OpenAsync(cts.Token);
+        }
+        catch { reachable = false; }
+        if (reachable)
         {
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             Assert.Equal("ok", body);

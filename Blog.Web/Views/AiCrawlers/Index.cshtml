@@ -4,8 +4,27 @@
     ViewData["Title"] = "AI Crawlers";
     ViewData["Description"] = "Which AI answer engines and search crawlers actually fetch this site, and what they read. Search Console reports generative-AI impressions without naming the engine — this names it. A crawler's name is self-declared, so each visit is checked against the network its operator publishes; visits that fail are someone else using the name and are left out of the totals, trend and top pages.";
 
-    var ai       = (IReadOnlyList<CrawlerActivity>)ViewBag.Ai;
+    var aiGroups = (IReadOnlyList<(Blog.Core.Services.CrawlerRole Role, IReadOnlyList<CrawlerActivity> Crawlers)>)ViewBag.AiGroups;
+    var controlTokens = (IReadOnlyList<CrawlerActivity>)ViewBag.ControlTokens;
     var search   = (IReadOnlyList<CrawlerActivity>)ViewBag.Search;
+
+    // "A, B and C" for names in a sentence.
+    string Names(IReadOnlyList<string> items) => items.Count <= 1 ? string.Join("", items)
+        : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
+
+    // Heading and one plain sentence per role: the three trades an operator decides on are different.
+    (string Title, string Hint) RoleText(Blog.Core.Services.CrawlerRole role) => role switch
+    {
+        Blog.Core.Services.CrawlerRole.AiSearch => ("AI search and answers",
+            "Automatic crawls that let an AI search or answer product find and link your pages. Their operators say the content is not used for training."),
+        Blog.Core.Services.CrawlerRole.UserRequested => ("Pages a person asked an assistant to read",
+            "One page at a time, fetched because someone asked an assistant about it. These are not automatic crawls."),
+        Blog.Core.Services.CrawlerRole.Training => ("AI training",
+            "Crawlers whose operators say the content may be used to train AI models."),
+        Blog.Core.Services.CrawlerRole.Advertising => ("Advertising checks",
+            "Visits to check a page submitted to an advertising product."),
+        _ => (role.ToString(), "")
+    };
     var topPages = (IReadOnlyList<CrawledPage>)ViewBag.TopPages;
     var queried  = (IReadOnlyList<CrawledRequest>)ViewBag.Queried;
     var daily    = (IReadOnlyList<CrawlerDay>)ViewBag.Daily;
@@ -93,9 +112,31 @@
     </div>
 }
 
-<div class="desk-card overflow-hidden mb-6">
+@foreach (var group in aiGroups)
+{
+    var (title, hint) = RoleText(group.Role);
+    var groupId = "crawlers-" + group.Role.ToString().ToLowerInvariant();
+    var ignoring = group.Crawlers.Where(c => c.MayIgnoreRobots).Select(c => c.Operator).Distinct().ToList();
+<section class="desk-card overflow-hidden mb-6" id="@groupId" aria-labelledby="@(groupId)-title">
     <div class="desk-card-header">
-        <h2 class="desk-card-title">AI answer engines</h2>
+        <h2 class="desk-card-title" id="@(groupId)-title">@title</h2>
+        <p class="desk-card-description">@hint</p>
+        @if (ignoring.Count > 0)
+        {
+            <p class="desk-card-description tone-warn" data-robots-warning>
+                @Names(ignoring) say their fetchers in this group may not follow <code>robots.txt</code>,
+                because a person asked for the page. Refusing them in <code>robots.txt</code> may not stop them;
+                the IP firewall still judges every request on its behaviour.
+            </p>
+        }
+        @if (group.Role == Blog.Core.Services.CrawlerRole.Training && controlTokens.Count > 0)
+        {
+            <p class="desk-card-description" data-control-tokens>
+                @Names(controlTokens.Select(c => c.Crawler).ToList()) never visit: they are <code>robots.txt</code>
+                switches that control whether content @Names(controlTokens.Select(c => c.Operator).Distinct().ToList()) already
+                crawled may train their models, so they are not listed here.
+            </p>
+        }
     </div>
     <div class="table-scroll"><table class="desk-table">
         <thead>
@@ -110,7 +151,7 @@
             </tr>
         </thead>
         <tbody>
-            @foreach (var c in ai)
+            @foreach (var c in group.Crawlers)
             {
                 <tr class="@(c.Visits == 0 ? "opacity-50" : "")">
                     <td class="font-mono text-xs text-foreground">@c.Crawler</td>
@@ -124,7 +165,8 @@
             }
         </tbody>
     </table></div>
-</div>
+</section>
+}
 
 @if (topPages.Count > 0)
 {

@@ -197,7 +197,7 @@
                         </div>
                         <div>
                             <label for="specialty" class="desk-label">Specialty</label>
-                            <input type="text" name="specialty" id="specialty" value="@Model.Specialty" placeholder="e.g. Pediatric Optometry" class="desk-input" />
+                            <input type="text" name="specialty" id="specialty" value="@Model.Specialty" placeholder="What you write about, e.g. Tax law" class="desk-input" />
                             <p class="desk-hint">Your clinical or professional area.</p>
                         </div>
                         <div>
@@ -217,7 +217,9 @@
                             <input type="password" name="newPassword" id="newPassword" autocomplete="new-password" placeholder="Leave empty to keep current" class="desk-input" />
                         </div>
                         <div class="col-span-2 sm:col-span-1">
-                            <!-- Confirm password could go here -->
+                            <label for="currentPassword" class="desk-label">Current password</label>
+                            <input type="password" name="currentPassword" id="currentPassword" autocomplete="current-password" class="desk-input" aria-describedby="currentPasswordHint" />
+                            <p id="currentPasswordHint" class="desk-hint">Needed only when you change your email address or your password. A new password signs you out everywhere else and revokes your API keys.</p>
                         </div>
                     </div>
                 </div>

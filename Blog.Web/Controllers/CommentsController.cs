@@ -15,10 +15,12 @@ public class CommentsController : Controller
     private readonly AuditService _audit;
     private readonly Blog.Web.Services.Security.IpFirewallService _firewall;
     private readonly IUserRepository _users;
+    private readonly IPostRepository _posts;
 
     public CommentsController(ICommentRepository comments, AuditService audit,
-        Blog.Web.Services.Security.IpFirewallService firewall, IUserRepository users)
+        Blog.Web.Services.Security.IpFirewallService firewall, IUserRepository users, IPostRepository posts)
     {
+        _posts = posts;
         _comments = comments;
         _audit = audit;
         _firewall = firewall;
@@ -45,7 +47,8 @@ public class CommentsController : Controller
 
         var query = (q ?? string.Empty).Trim();
         if (page < 1) page = 1;
-        var filter = new CommentFilter { Status = statusFilter, Page = page, PageSize = PageSize };
+        // An Author sees only the comments on their own posts (CommentScope).
+        var filter = new CommentFilter { Status = statusFilter, Page = page, PageSize = PageSize, PostAuthorId = Blog.Web.Services.CommentScope.AuthorFor(User) };
 
         PagedResult<Comment> result;
         if (query.Length == 0)
@@ -65,6 +68,14 @@ public class CommentsController : Controller
         ViewData["ListSearchKeep"] = new Dictionary<string, string?> { ["status"] = tab };
         ViewBag.StatusFilter = tab;
         return View(result);
+    }
+
+    /// <summary>The comment, when it exists and the caller may moderate it; otherwise null (answered as 404, so an
+    /// Author cannot tell another author's comment from one that does not exist).</summary>
+    private async Task<Comment?> InScopeAsync(Guid id)
+    {
+        var comment = await _comments.GetByIdAsync(id);
+        return comment is not null && await Blog.Web.Services.CommentScope.AllowsAsync(User, comment, _posts) ? comment : null;
     }
 
     private static string NormalizeStatus(string? status) => (status ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -111,7 +122,7 @@ public class CommentsController : Controller
         foreach (var id in ids)
         {
             var comment = await _comments.GetByIdAsync(id);
-            if (comment is null) { skipped++; continue; }
+            if (comment is null || !await Blog.Web.Services.CommentScope.AllowsAsync(User, comment, _posts)) { skipped++; continue; }
             var label = $"{comment.AuthorName} on {comment.PostTitle} (bulk)";
 
             switch (action)
@@ -171,6 +182,7 @@ public class CommentsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(Guid id)
     {
+        if (await InScopeAsync(id) is null) return NotFound();
         await _comments.UpdateStatusAsync(id, CommentStatus.Approved);
         await _audit.LogAsync(AuditActions.CommentApproved, "Comment", id.ToString());
         return RedirectBack();
@@ -180,6 +192,7 @@ public class CommentsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Pending(Guid id)
     {
+        if (await InScopeAsync(id) is null) return NotFound();
         await _comments.UpdateStatusAsync(id, CommentStatus.Pending);
         await _audit.LogAsync(AuditActions.CommentRejected, "Comment", id.ToString());
         return RedirectBack();
@@ -189,6 +202,7 @@ public class CommentsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
+        if (await InScopeAsync(id) is null) return NotFound();
         await _comments.DeleteAsync(id);
         await _audit.LogAsync(AuditActions.CommentDeleted, "Comment", id.ToString());
         return RedirectBack();
@@ -203,7 +217,7 @@ public class CommentsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Spam(Guid id)
     {
-        var comment = await _comments.GetByIdAsync(id);
+        var comment = await InScopeAsync(id);
         if (comment is null) return NotFound();
 
         await _comments.DeleteAsync(id);
@@ -228,7 +242,7 @@ public class CommentsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Reply(Guid id, string content)
     {
-        var parent = await _comments.GetByIdAsync(id);
+        var parent = await InScopeAsync(id);
         if (parent is null) return NotFound();
 
         content = (content ?? string.Empty).Trim();

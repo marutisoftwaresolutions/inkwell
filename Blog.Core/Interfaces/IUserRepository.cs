@@ -10,6 +10,8 @@ public interface IUserRepository
     Task UpdateAsync(User user);
     /// <summary>Ends every sign-in made before <paramref name="utc"/> for this account.</summary>
     Task SetSessionsValidFromAsync(Guid userId, DateTime utc);
+    /// <summary>Replaces only the stored hash (sign-in upgrade of a legacy hash); leaves UpdatedAt and sessions alone.</summary>
+    Task UpdatePasswordHashAsync(Guid userId, string passwordHash);
     Task<bool> AnyUsersExistAsync();
     Task<User?> GetBySlugAsync(string slug);
     Task<User?> GetFirstAdminAsync();

@@ -72,7 +72,7 @@ public class BlogController : Controller
             if (Guid.TryParse(raw, out var id))
                 return id;
         }
-            
+
         var admin = await userRepo.GetFirstAdminAsync();
         return admin?.Id ?? Guid.Empty;
     }
@@ -103,17 +103,17 @@ public class BlogController : Controller
 
         var ownerId = await GetOwnerUserIdAsync(_users);
         // Site-wide settings come from Guid.Empty in Self-Hosted mode; per-user in Cloud
-        var settingsId = _tenantContext.IsCloudMode ? ownerId : ownerId;
+        var settingsId = ownerId;
         var userSettings = await _settings.GetSettingsAsync(settingsId);
         var pageSize = userSettings.PostsPerPage;
-        
+
         var filter = new Blog.Core.Interfaces.PostFilter
         {
             Search = search,
             RankBySearch = true,   // a reader searching wants the best match first, not the newest
             Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = ownerId == Guid.Empty ? null : ownerId,
-            Page = page, 
+            AuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId),
+            Page = page,
             PageSize = pageSize
         };
 
@@ -129,15 +129,14 @@ public class BlogController : Controller
             filter.Tags = tags.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
         }
 
+        filter.Columns = PostColumns.WithoutBody;   // cards show an excerpt, never the article
         var result = await _posts.GetPostsAsync(filter);
         // A page past the last one is not a page: answering 200 with an empty listing gave crawlers an
         // unbounded run of URLs (/?page=2 … /?page=99999). Page 1 always renders, empty or not.
         if (ListingQuery.IsPastLastPage(page, result.TotalItems, pageSize)) return NotFound();
-        
+
         ViewBag.SiteName = userSettings.SiteName;
         ViewBag.Tagline = userSettings.SiteDescription;
-        ViewBag.Categories = await _categories.GetPublicAsync(ownerId);
-        ViewBag.Tags = await _tags.GetPublicAsync(ownerId);
         ViewBag.SelectedCategories = filter.Categories;
         ViewBag.SelectedTags = filter.Tags;
         ViewBag.SearchTerm = search;
@@ -166,15 +165,9 @@ public class BlogController : Controller
         ViewBag.Categories = await _categories.GetPublicAsync(ownerId);
         ViewBag.Tags = await _tags.GetPublicAsync(ownerId);
 
-        // Popular posts for sidebar (top 4 by view count)
-        var popularResult = await _posts.GetPostsAsync(new PostFilter
-        {
-            Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = ownerId == Guid.Empty ? null : ownerId,
-            Page = 1,
-            PageSize = 4
-        });
-        ViewBag.PopularPosts = popularResult.Items.OrderByDescending(p => p.ViewCount).Take(4).ToList();
+        // The four posts readers open most. (This used to take the four newest and sort those four by views, so an
+        // older post that everybody reads could never appear.)
+        ViewBag.PopularPosts = await _posts.GetMostReadAsync(4, Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId));
 
         // Layout variant
         var settingsList = await _themeSettings.GetAllAsync(ownerId);
@@ -187,7 +180,7 @@ public class BlogController : Controller
     /// duplicative page. Used by both the archive action and sitemap generation so the two can never
     /// disagree (submitting a noindex URL in a sitemap is a contradictory signal).
     /// </summary>
-    private const int MinPostsForIndexableArchive = 3;
+    private const int MinPostsForIndexableArchive = Blog.Core.Services.ArchiveIndexing.MinPostsForIndexableArchive;
 
     // Matches exactly one well-formed slug. Anything else — several values, uppercase, a scheme, a
     // slash, an encoded character — is left alone, so a crafted query string can never be turned
@@ -231,7 +224,7 @@ public class BlogController : Controller
         // Same rule as the tag archive: an unknown category is a 404, not a 200 shell.
         var categoryEntity = await _categories.GetBySlugAsync(slug, ownerId);
         if (categoryEntity is null) return NotFound();
-        
+
         // A parent's page also lists the posts of the categories beneath it. A lookup failure falls back to the category alone.
         var archiveSlugs = new List<string> { slug };
         try
@@ -244,13 +237,14 @@ public class BlogController : Controller
         }
         catch { /* the archive still renders for the category itself */ }
 
-        var posts = await _posts.GetPostsAsync(new PostFilter 
-        { 
+        var posts = await _posts.GetPostsAsync(new PostFilter
+        {
             Categories = archiveSlugs,
+            Columns = PostColumns.WithoutBody,
             Page = page,
             PageSize = settings.PostsPerPage,
             Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = ownerId == Guid.Empty ? null : ownerId
+            AuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId)
         });
         if (ListingQuery.IsPastLastPage(page, posts.TotalItems, settings.PostsPerPage)) return NotFound();
 
@@ -291,14 +285,15 @@ public class BlogController : Controller
         // surface that burns crawl budget. /author/{slug} already resolves this way.
         var tagEntity = await _tags.GetBySlugAsync(slug, ownerId);
         if (tagEntity is null) return NotFound();
-        
+
         var posts = await _posts.GetPostsAsync(new PostFilter
         {
             Tags = new List<string> { slug },
+            Columns = PostColumns.WithoutBody,
             Page = page,
             PageSize = settings.PostsPerPage,
             Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = ownerId == Guid.Empty ? null : ownerId
+            AuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId)
         });
         if (ListingQuery.IsPastLastPage(page, posts.TotalItems, settings.PostsPerPage)) return NotFound();
 
@@ -344,6 +339,8 @@ public class BlogController : Controller
         // Only surface series that actually have at least one published post.
         var all = await _series.GetAllAsync(ownerId);
         var series = all.Where(s => s.PostCount > 0).ToList();
+        // Sidebar boxes and the index layout: Classic and Neutral show the series on the listing grid (2026-12-13).
+        await PopulateListingChromeAsync(ownerId);
 
         ViewData["Title"] = $"Series – {settings.SiteName}";
         ViewData["Description"] = $"Multi-part guides and article series on {settings.SiteName}.";
@@ -369,6 +366,8 @@ public class BlogController : Controller
         if (posts.Count == 0) return NotFound();
 
         ViewBag.SeriesPosts = posts;
+        // Sidebar boxes and the index layout: Classic and Neutral show the series on the listing grid (2026-12-13).
+        await PopulateListingChromeAsync(ownerId);
         ViewData["Title"] = $"{series.Title} – {settings.SiteName}";
         ViewData["Description"] = !string.IsNullOrWhiteSpace(series.Description)
             ? Blog.Core.Services.TextHelper.SmartTruncate(series.Description, 158)
@@ -391,6 +390,7 @@ public class BlogController : Controller
         var posts = await _posts.GetPostsAsync(new PostFilter
         {
             AuthorId = author.Id,
+            Columns = PostColumns.WithoutBody,
             Status = Blog.Core.Domain.PostStatus.Published,
             Page = page,
             PageSize = settings.PostsPerPage
@@ -400,8 +400,9 @@ public class BlogController : Controller
         if (posts.TotalItems == 0) return NotFound();
         if (ListingQuery.IsPastLastPage(page, posts.TotalItems, settings.PostsPerPage)) return NotFound();
 
-        var themeSettings = await _themeSettings.GetAllAsync(ownerId);
-        ViewBag.LayoutPostCard = themeSettings.FirstOrDefault(s => s.SettingKey == "layout-postcard")?.EffectiveValue ?? "Neutral";
+        // Categories, tags, popular posts and the index layout: in the Classic and Neutral layouts the author page
+        // uses the home page's column and sidebar (2026-12-13).
+        await PopulateListingChromeAsync(ownerId);
         ViewBag.Author = author;
         ViewBag.SiteName = settings.SiteName;
         ViewBag.SiteLogoUrl = settings.SiteLogoUrl;
@@ -462,6 +463,14 @@ public class BlogController : Controller
             // Custom fields shown to readers (ADR-0025); optional, so a settings failure only hides them.
             try { var ps = await _settings.GetSettingsAsync(ownerId); ViewBag.CustomFields = Blog.Core.Services.CustomFields.Visible(ps.CustomFields, pages: true, page.CustomFieldsJson, Blog.Web.Services.SiteDates.From(ps)); }
             catch { ViewBag.CustomFields = null; }
+            // The page layout chosen in Admin → Theme (layout-page). Page.cshtml falls back to Neutral for any
+            // other value, and a theme-settings failure only costs the choice, never the page.
+            try
+            {
+                var themeSettings = await _themeSettings.GetAllAsync(ownerId);
+                ViewBag.LayoutPage = themeSettings.FirstOrDefault(s => s.SettingKey == "layout-page")?.EffectiveValue ?? "Neutral";
+            }
+            catch { ViewBag.LayoutPage = "Neutral"; }
             return View("Page", page);
         }
 
@@ -540,7 +549,7 @@ public class BlogController : Controller
         // No comment tokens here: the page is the same for every reader so it can be cached (ADR-0031).
         // inkwell-comments.js fetches them from CommentToken; the respond page renders its own.
 
-        var settingsId = _tenantContext.IsCloudMode ? ownerId : ownerId;
+        var settingsId = ownerId;
         ViewBag.OwnerId = settingsId;
 
         var userSettings = await _settings.GetSettingsAsync(settingsId);
@@ -551,9 +560,6 @@ public class BlogController : Controller
         ViewBag.SiteLogoUrl = userSettings.SiteLogoUrl;
         ViewBag.SiteTwitter = userSettings.SocialTwitter;
         ViewData["SiteLanguage"] = string.IsNullOrWhiteSpace(userSettings.SiteLanguage) ? "en" : userSettings.SiteLanguage;
-        // Author slug drives the byline link to the author's E-E-A-T page (null → plain text byline)
-        ViewBag.AuthorSlug = (await _users.GetByIdAsync(post.AuthorId))?.Slug;
-        ViewBag.Categories = await _categories.GetPublicAsync(ownerId);
         var settings = await _themeSettings.GetAllAsync(ownerId);
 
         // Conditional GET for anonymous readers and crawlers. The validators cover everything that
@@ -592,6 +598,13 @@ public class BlogController : Controller
                     Request.Headers.IfModifiedSince.ToString(), lastModified))
                 return StatusCode(StatusCodes.Status304NotModified);
         }
+
+        // Read only when the page is actually rendered: neither is part of the validator above, so loading them before
+        // it cost every unchanged-page answer two queries for nothing.
+        // Author slug drives the byline link to the author's E-E-A-T page (null → plain text byline)
+        ViewBag.AuthorSlug = (await _users.GetByIdAsync(post.AuthorId))?.Slug;
+        ViewBag.Categories = await _categories.GetPublicAsync(ownerId);
+
         var layoutIndexSetting = settings.FirstOrDefault(s => s.SettingKey == "layout-index");
         var layoutPostCardSetting = settings.FirstOrDefault(s => s.SettingKey == "layout-postcard");
         var layoutPostSetting = settings.FirstOrDefault(s => s.SettingKey == "layout-post");
@@ -626,7 +639,8 @@ public class BlogController : Controller
 
         // An unlisted post is readable by its address but asks not to be indexed (PostVisibility).
         if (Blog.Core.Services.PostVisibility.IsUnlisted(post.Visibility)) ViewData["Robots"] = "noindex,follow";
-        return View(post);
+        // Named outright: the preview action shares this method, and an unnamed view would be looked up as "Preview".
+        return View("Post", post);
     }
 
     // ── Comments (ADR-0031) ─────────────────────────────────────────────────────
@@ -799,7 +813,7 @@ public class BlogController : Controller
         var posts = await _posts.GetPostsAsync(new Blog.Core.Interfaces.PostFilter
         {
             Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = ownerId == Guid.Empty ? null : ownerId,
+            AuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId),
             Page = 1, PageSize = 20
         });
         var userSettings = await _settings.GetSettingsAsync(ownerId);
@@ -870,7 +884,7 @@ public class BlogController : Controller
     public async Task<IActionResult> Sitemap()
     {
         var ownerId = await GetOwnerUserIdAsync(_users);
-        var scopedAuthorId = ownerId == Guid.Empty ? (Guid?)null : ownerId;
+        var scopedAuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId);
         var baseUrl = $"{Request.Scheme}://{Request.Host}";
         var totalPosts = await _posts.GetTotalCountAsync(Blog.Core.Domain.PostStatus.Published, scopedAuthorId);
 
@@ -884,7 +898,7 @@ public class BlogController : Controller
             var posts = await _posts.GetPostsAsync(new PostFilter
             {
                 Status = Blog.Core.Domain.PostStatus.Published,
-                AuthorId = scopedAuthorId, Page = 1, PageSize = MaxPostsPerSitemap
+                AuthorId = scopedAuthorId, Page = 1, PageSize = MaxPostsPerSitemap, Columns = PostColumns.UrlsOnly
             });
             foreach (var post in posts.Items) AppendPostUrl(sb, post, baseUrl);
             sb.AppendLine("</urlset>");
@@ -907,7 +921,7 @@ public class BlogController : Controller
     public async Task<IActionResult> SitemapStatic()
     {
         var ownerId = await GetOwnerUserIdAsync(_users);
-        var scopedAuthorId = ownerId == Guid.Empty ? (Guid?)null : ownerId;
+        var scopedAuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId);
         var baseUrl = $"{Request.Scheme}://{Request.Host}";
         var sb = new StringBuilder();
         sb.AppendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
@@ -922,12 +936,12 @@ public class BlogController : Controller
     {
         if (page < 1) return NotFound();
         var ownerId = await GetOwnerUserIdAsync(_users);
-        var scopedAuthorId = ownerId == Guid.Empty ? (Guid?)null : ownerId;
+        var scopedAuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId);
         var baseUrl = $"{Request.Scheme}://{Request.Host}";
         var posts = await _posts.GetPostsAsync(new PostFilter
         {
             Status = Blog.Core.Domain.PostStatus.Published,
-            AuthorId = scopedAuthorId, Page = page, PageSize = MaxPostsPerSitemap
+            AuthorId = scopedAuthorId, Page = page, PageSize = MaxPostsPerSitemap, Columns = PostColumns.UrlsOnly
         });
         if (posts.Items.Count == 0) return NotFound();
         var sb = new StringBuilder();
@@ -953,7 +967,7 @@ public class BlogController : Controller
 
         var latest = await _posts.GetPostsAsync(new PostFilter
         {
-            Status = Blog.Core.Domain.PostStatus.Published, AuthorId = scopedAuthorId, Page = 1, PageSize = 1
+            Status = Blog.Core.Domain.PostStatus.Published, AuthorId = scopedAuthorId, Page = 1, PageSize = 1, Columns = PostColumns.UrlsOnly
         });
         var homeLastMod = latest.Items.Count > 0 ? latest.Items[0].UpdatedAt : DateTime.UtcNow;
         AddUrl($"{baseUrl}/", homeLastMod, "daily", "1.0");
@@ -962,8 +976,11 @@ public class BlogController : Controller
         foreach (var page in pages.Where(p => p.IsPublished))
             AddUrl($"{baseUrl}/{page.Slug}", page.UpdatedAt, "monthly", "0.6");
 
+        // Only categories with something published in them or beneath them: an empty archive is a thin page, and
+        // a sitemap must not advertise one (the same reasoning as the tag threshold below).
         var categories = await _categories.GetAllAsync(ownerId);
-        foreach (var category in categories)
+        var withPosts = (await _categories.GetPublicAsync(ownerId)).Select(c => c.Id).ToHashSet();
+        foreach (var category in categories.Where(c => Blog.Core.Services.CategoryBranch.HasAny(c.Id, categories.Select(x => (x.Id, x.ParentId)), withPosts)))
             AddUrl($"{baseUrl}/category/{category.Slug}", null, "weekly", "0.5");
 
         // Only tags deep enough to be indexable (same threshold the Tag action applies) — a sitemap
@@ -1115,7 +1132,7 @@ public class BlogController : Controller
     public async Task<IActionResult> LlmsFullTxt()
     {
         var ownerId = await GetOwnerUserIdAsync(_users);
-        var scopedAuthorId = ownerId == Guid.Empty ? (Guid?)null : ownerId;
+        var scopedAuthorId = Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, ownerId);
         var settings = await _settings.GetSettingsAsync(ownerId);
         var baseUrl = $"{Request.Scheme}://{Request.Host}";
 

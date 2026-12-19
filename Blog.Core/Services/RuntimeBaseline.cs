@@ -9,8 +9,8 @@ namespace Blog.Core.Services;
 /// </summary>
 public static class RuntimeBaseline
 {
-    /// <summary>The runtime this release was tested on; 10.0.14 carries the October 2026 security fixes.</summary>
-    public static readonly Version TestedOn = new(10, 0, 14);
+    /// <summary>The runtime this release was tested on; 10.0.16 is Microsoft's security release of 2026-12-08 (GHSA-jhxf-6qff-p2jg, JSON and CBOR denial of service).</summary>
+    public static readonly Version TestedOn = new(10, 0, 16);
 
     /// <summary>
     /// What to tell the operator, or null when the running runtime is at or past the tested level. A

@@ -35,6 +35,60 @@ public class CrawlerVerificationTests
         Assert.False(CrawlerVerification.InRanges(ranges, "garbage"));
     }
 
+    // The shape of Amazon's published lists (read 2026-12-13): an HTML page, the JSON in a <pre><code> block after
+    // scripts that contain braces of their own, bare addresses in two lists and the key "ip_prefix" in the third.
+    private const string AmazonPage = """
+        <!doctype html><html><head><script>var aPageStart = (new Date()).getTime(); var x = {a:1};</script></head>
+        <body><button class="copybtn">Copy code</button>
+        <pre><code class="container">{
+          "creationTime": "2026-09-08T05:24:10.610952+00:00",
+          "prefixes": [
+            { "ipv4Prefix": "3.81.245.78" },
+            { "ip_prefix": "3.82.67.224/32" },
+            { "ipv4Prefix": "2600:1f18::1" },
+            { "ipv4Prefix": "not an address" }
+          ]
+        }</code></pre><script>var y = {"prefixes": 1};</script></body></html>
+        """;
+
+    [Fact]
+    public void Amazons_html_wrapped_lists_with_bare_addresses_and_ip_prefix_keys_are_read()
+    {
+        var ranges = CrawlerVerification.ParsePrefixes(AmazonPage);
+
+        Assert.Equal(3, ranges.Count);
+        Assert.True(CrawlerVerification.InRanges(ranges, "3.81.245.78"));
+        Assert.False(CrawlerVerification.InRanges(ranges, "3.81.245.79"));   // a bare address is one address, not a range
+        Assert.True(CrawlerVerification.InRanges(ranges, "3.82.67.224"));
+        Assert.True(CrawlerVerification.InRanges(ranges, "2600:1f18::1"));
+        Assert.False(CrawlerVerification.InRanges(ranges, "2600:1f18::2"));
+    }
+
+    [Fact]
+    public void A_page_with_no_list_in_it_is_rejected_not_read_as_empty_success()
+    {
+        // An error page or a redesign must count as "list unavailable" (visits stay unchecked), never as a list
+        // that contains nobody, which would mark every real visit as failed.
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => CrawlerVerification.ParsePrefixes("<html><body>Service unavailable</body></html>"));
+        Assert.Empty(CrawlerVerification.ParsePrefixes("<html><pre><code>{\"prefixes\": []}</code></pre></html>"));
+    }
+
+    [Fact]
+    public void The_new_lists_never_withdraw_firewall_protection_except_where_google_also_publishes_dns()
+    {
+        // List-only operators: a failed check is reported, but a stale list must not cost a real crawler its protection.
+        foreach (var name in new[] { "ClaudeBot", "Claude-SearchBot", "Claude-User", "DuckAssistBot", "Amazonbot",
+                                     "Amzn-SearchBot", "Amzn-User", "Google-Agent", "Google-GeminiNotebook" })
+            Assert.False(CrawlerVerification.IsProvenImpostor(name, false), name);
+        Assert.True(CrawlerVerification.IsProvenImpostor("Google-CloudVertexBot", false));
+
+        // Anthropic links one list for all three of its agents.
+        Assert.Equal(CrawlerVerification.For("ClaudeBot")!.RangeUrls, CrawlerVerification.For("Claude-User")!.RangeUrls);
+        // Anyone's app on Google Cloud fetches from user-triggered-fetchers.json: it proves nothing about Google.
+        Assert.DoesNotContain(CrawlerVerification.AllRangeUrls, u => u.EndsWith("/user-triggered-fetchers.json", StringComparison.Ordinal));
+        Assert.Contains("user-triggered-agents.json", CrawlerVerification.For("Google-Agent")!.RangeUrls[0]);
+    }
+
     [Fact]
     public void A_list_without_prefixes_is_empty_and_malformed_json_throws()
     {
@@ -75,7 +129,12 @@ public class CrawlerVerificationTests
         Assert.NotNull(CrawlerVerification.For("Googlebot"));
         Assert.NotNull(CrawlerVerification.For("Applebot"));
         Assert.Null(CrawlerVerification.For("Meta-ExternalAgent"));
-        Assert.Null(CrawlerVerification.For("ClaudeBot"));
+        Assert.Null(CrawlerVerification.For("Meta-ExternalFetcher"));   // Meta publishes no list a program can read
+        // A list-only operator never loses the firewall's crawler protection on a failed check (security rule, invariant 3).
+        Assert.False(CrawlerVerification.IsProvenImpostor("OAI-AdsBot", false));
+        Assert.False(CrawlerVerification.IsProvenImpostor("MistralAI-User", false));
+        Assert.NotNull(CrawlerVerification.For("ClaudeBot"));            // Anthropic has linked a list since 2026-12 (it had none before)
+        Assert.Null(CrawlerVerification.For("MistralAI-Training"));      // Mistral lists addresses for User and Index only
         Assert.Null(CrawlerVerification.For("NoSuchBot"));
     }
 
@@ -84,7 +143,9 @@ public class CrawlerVerificationTests
     {
         var known = CrawlerIdentifier.Known.Select(k => k.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var name in new[] { "Googlebot", "Bingbot", "Applebot", "Applebot-Extended", "GPTBot",
-                                     "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "Perplexity-User" })
+                                     "OAI-SearchBot", "ChatGPT-User", "OAI-AdsBot", "MistralAI-User", "MistralAI-Index", "PerplexityBot", "Perplexity-User",
+                                     "ClaudeBot", "Claude-SearchBot", "Claude-User", "DuckAssistBot", "Amazonbot", "Amzn-SearchBot", "Amzn-User",
+                                     "Google-CloudVertexBot", "Google-Agent", "Google-GeminiNotebook" })
         {
             Assert.Contains(name, known);
             Assert.NotNull(CrawlerVerification.For(name));

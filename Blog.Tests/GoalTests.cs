@@ -137,7 +137,7 @@ public class GoalTests : IClassFixture<WebApplicationFactory<Program>>
     public void Counts_hold_numbers_only_and_every_goal_path_is_gated_and_audited()
     {
         var init = Read("DBScripts", "init.sql");
-        var table = init[init.IndexOf("CREATE TABLE GoalCounts", StringComparison.Ordinal)..];
+        var table = init[init.IndexOf("CREATE TABLE dbo.GoalCounts", StringComparison.Ordinal)..];
         table = table[..table.IndexOf(");", StringComparison.Ordinal)];
         foreach (var personal in new[] { "Ip", "UserAgent", "Email", "Referrer", "Session", "Path" })
             Assert.DoesNotContain(personal, table);

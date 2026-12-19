@@ -28,8 +28,8 @@
   --rule:             var(--ink-black);
   --fg:               var(--ink-black);
   --fg-body:          var(--ink-brown);
-  --fg-muted:         var(--ink-brown-light);
-  --fg-meta:          var(--ink-sepia);
+  --fg-muted:         #6C6864;   /* captions, counts: 5.2:1 on the page, 4.6:1 on the deepest surface (was --ink-brown-light, 4.3:1 on the page) */
+  --fg-meta:          #79654C;   /* dates, bylines: 5.2:1 on the page, 4.6:1 on the deepest surface (was --ink-sepia, 4.2:1 on the page) */
   --link:             var(--ink-black);
   --link-hover:       var(--ink-accent);
 
@@ -123,7 +123,8 @@
   --border:   #D8CFB8;
   --fg:       #1A1A1A;
   --fg-body:  #4A453F;
-  --fg-meta:  #7A6647;
+  --fg-muted: #64605C;
+  --fg-meta:  #705E43;
 }
 
 /* ── Preset: Manuscript ────────────────────────────────────── */
@@ -135,8 +136,8 @@
   --rule:      #3D2F1E;
   --fg:        #3D2F1E;
   --fg-body:   #5A4A33;
-  --fg-muted:  #8A7556;
-  --fg-meta:   #8B7355;
+  --fg-muted:  #715E43;
+  --fg-meta:   #725D43;
   --link:      #3D2F1E;
   --link-hover:#8C2A1F;
 }
@@ -150,7 +151,8 @@
   --rule:      #2A2418;
   --fg:        #2A2418;
   --fg-body:   #5A4E33;
-  --fg-meta:   #8B6F3F;
+  --fg-muted: #5F5A54;
+  --fg-meta:   #6C5733;
   --link:      #2A2418;
   --link-hover:#8C2A1F;
 }
@@ -164,7 +166,7 @@
   --rule:      #14141A;
   --fg:        #14141A;
   --fg-body:   #3F3F46;
-  --fg-muted:  #71717A;
+  --fg-muted:  #61616A;
   --fg-meta:   #52525B;
   --link:      #14141A;
   --link-hover:#8C2A1F;
@@ -179,6 +181,7 @@
   --rule:      #1A1A1A;
   --fg:        #1A1A1A;
   --fg-body:   #4A3F36;
+  --fg-muted: #66625E;
   --fg-meta:   #8C2A1F;
   --link:      #8C2A1F;
   --link-hover:#5F1B14;
@@ -193,8 +196,9 @@
   --rule:      #2A1F12;
   --fg:        #2A1F12;
   --fg-body:   #5A4831;
-  --fg-meta:   #C4632B;
-  --link:      #C4632B;
+  --fg-muted: #69645E;
+  --fg-meta:   #A04B1C;
+  --link:      #A04B1C;   /* 5.5:1 on the page, 4.6:1 on the deepest surface; #C4632B was 3.8:1 */
   --link-hover:#8A4419;
 }
 
@@ -207,7 +211,8 @@
   --rule:      #112045;
   --fg:        #112045;
   --fg-body:   #3A4566;
-  --fg-meta:   #5C6A8C;
+  --fg-muted: #646364;
+  --fg-meta:   #556386;
   --link:      #112045;
   --link-hover:#2A4180;
 }
@@ -236,10 +241,10 @@
   --rule:      #18181B;
   --fg:        #18181B;
   --fg-body:   #3F3F46;
-  --fg-muted:  #71717A;
+  --fg-muted:  #696971;
   --fg-meta:   #52525B;
   --link:      #18181B;
-  --link-hover:#6366F1;
+  --link-hover:#4F46E5;   /* 6.0:1; #6366F1 was 4.3:1 */
 }
 [data-preset="sand"] {
   --bg:        #F5F2EC;
@@ -249,10 +254,10 @@
   --rule:      #1C1917;
   --fg:        #1C1917;
   --fg-body:   #44403C;
-  --fg-muted:  #78716C;
+  --fg-muted:  #65605B;
   --fg-meta:   #57534E;
   --link:      #1C1917;
-  --link-hover:#C2410C;
+  --link-hover:#AB3B0E;   /* 4.6:1 on the deepest surface; #C2410C was 3.8:1 there */
 }
 [data-preset="plum"] {
   --bg:        #FBFAFB;
@@ -262,7 +267,7 @@
   --rule:      #1F1B24;
   --fg:        #1F1B24;
   --fg-body:   #44404A;
-  --fg-muted:  #8B8694;
+  --fg-muted:  #6B6772;
   --fg-meta:   #6D5A78;
   --link:      #6B46C1;
   --link-hover:#4F2D8E;
@@ -275,7 +280,7 @@
   --rule:      #14271C;
   --fg:        #14271C;
   --fg-body:   #3D4F44;
-  --fg-muted:  #7A857D;
+  --fg-muted:  #5D6A62;
   --fg-meta:   #4C6452;
   --link:      #1F5236;
   --link-hover:#0F3522;
@@ -288,7 +293,7 @@
   --rule:      #000000;
   --fg:        #000000;
   --fg-body:   #404040;
-  --fg-muted:  #737373;
+  --fg-muted:  #6B6B6B;
   --fg-meta:   #525252;
   --link:      #000000;
   --link-hover:#525252;
@@ -303,7 +308,7 @@
   --rule:      #FAFAFA;
   --fg:        #FAFAFA;
   --fg-body:   #D4D4D8;
-  --fg-muted:  #71717A;
+  --fg-muted:  #86868E;
   --fg-meta:   #A1A1AA;
   --link:      #FAFAFA;
   --link-hover:#FCD9A8;
@@ -320,8 +325,8 @@
   --rule:      #0F172A;
   --fg:        #0F172A;
   --fg-body:   #334155;
-  --fg-muted:  #94A3B8;
-  --fg-meta:   #64748B;
+  --fg-muted:  #647085;
+  --fg-meta:   #617087;
   --link:      #1D4ED8;
   --link-hover:#1E40AF;
 
@@ -605,6 +610,13 @@
   background: var(--ink-black);
   color: var(--ink-cream);
 }
+
+/* The site-wide link colour (.inkwell-root a) outranked the rules above, which put blue link text on the black
+   button (Magazine home "Subscribe", about 2.6:1). Scoped so the button keeps its own colours. */
+.inkwell-root .ink-btn { color: var(--ink-cream); }
+.inkwell-root .ink-btn:hover { color: var(--ink-black); }
+.inkwell-root .ink-btn-ghost { color: var(--fg); }
+.inkwell-root .ink-btn-ghost:hover { color: var(--ink-cream); }
 
 /* ── Logomark SVG ──────────────────────────────────────────── */
 .ink-logomark {
@@ -1356,15 +1368,48 @@
    ============================================================= */
 
 .inkwell-root {
-  --vd-pro:        #15803D;
+  --vd-pro:        #166534;   /* green-800: the Pros heading sits on its own tint over tinted presets (was #15803D, 3.4:1 on folio) */
   --vd-pro-bg:     rgba(21, 128, 61, 0.08);
   --vd-con:        #B91C1C;
   --vd-con-bg:     rgba(185, 28, 28, 0.07);
-  --vd-badge:      #B45309;
+  --vd-badge:      #92400E;   /* amber-800: badge text on its tint, and the method numbers (was #B45309, 3.4:1 on folio) */
   --vd-badge-bg:   rgba(180, 83, 9, 0.10);
   --vd-cta:        var(--link);
-  --vd-cta-fg:     #FFFFFF;
+  --vd-cta-fg:     var(--bg);     /* the page colour: dark presets and the dark scheme have a light --link */
   --vd-score:      var(--fg);
+}
+
+/* Band colours: the solid masthead and footer bar (Magazine navbar and footer). On a light preset the band is
+   the page reversed (dark ink, light text), as it always was; on a dark preset or the dark scheme a light band
+   would glare, so it becomes a raised dark surface instead (the dark-scheme blocks below set the same pair). Declared on .inkwell-root, where the preset tokens
+   live, so var() resolves against the active preset rather than :root. */
+.inkwell-root {
+  --band-bg: var(--fg);
+  --band-fg: var(--bg);
+  --logo-plate-on: #F7F4EE;
+  --logo-plate: transparent;
+  --logo-plate-pad: 0;
+}
+[data-preset="ink"].inkwell-root,
+[data-preset="onyx"].inkwell-root {
+  --band-bg: var(--surface);
+  --band-fg: var(--fg);
+  --logo-plate: var(--logo-plate-on);
+  --logo-plate-pad: 0.25rem 0.5rem;
+}
+
+/* Logo plate: most uploaded logos are dark artwork on a transparent background and vanish on a dark header.
+   Where the header is dark (Ink, Onyx, the dark scheme, and the Magazine bar, which is dark in every preset)
+   the logo sits on a small light plate; on a light header the plate is transparent with no padding, so the
+   logo looks exactly as before. Padding sits inside the image box (border-box), so header heights do not change. */
+.inkwell-root .ink-logo {
+  background: var(--logo-plate);
+  padding: var(--logo-plate-pad);
+  border-radius: 0.375rem;
+}
+.inkwell-root .ink-logo--band {
+  --logo-plate: var(--logo-plate-on);
+  --logo-plate-pad: 0.25rem 0.5rem;
 }
 
 /* Dark presets need lighter pro/con hues to stay legible */
@@ -1518,7 +1563,9 @@
 }
 
 /* ── CTA ──────────────────────────────────────────────────── */
-.vd-cta {
+/* Scoped under .inkwell-root: the reader-wide ".inkwell-root a" link rule (0,1,1) used to beat a bare
+   ".vd-cta" (0,1,0), so the button text took --link, the same colour as the button, and vanished. */
+.inkwell-root .vd-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1535,15 +1582,15 @@
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 
-.vd-cta:hover { opacity: .88; color: var(--vd-cta-fg); text-decoration: none; }
+.inkwell-root .vd-cta:hover { opacity: .88; color: var(--vd-cta-fg); text-decoration: none; }
 
-.vd-cta--ghost {
+.inkwell-root .vd-cta--ghost {
   background: transparent;
   color: var(--link);
   border-color: var(--border);
 }
 
-.vd-cta--ghost:hover { background: var(--surface-2); color: var(--link); }
+.inkwell-root .vd-cta--ghost:hover { background: var(--surface-2); color: var(--link); }
 
 /* ── Methodology ──────────────────────────────────────────── */
 .vd-method {
@@ -1805,6 +1852,16 @@
     --fg-meta:    #B49A78;
     --link:       #F4EFE6;
     --link-hover: #E0895A;
+    --band-bg:    var(--surface);
+    --band-fg:    var(--fg);
+    --logo-plate: var(--logo-plate-on);
+    --logo-plate-pad: 0.25rem 0.5rem;
+    --vd-pro:      #4ADE80;
+    --vd-pro-bg:   rgba(74, 222, 128, 0.10);
+    --vd-con:      #F87171;
+    --vd-con-bg:   rgba(248, 113, 113, 0.10);
+    --vd-badge:    #FBBF24;
+    --vd-badge-bg: rgba(251, 191, 36, 0.12);
   }
 }
 html[data-theme="dark"] body.inkwell-root:not([data-preset="ink"]):not([data-preset="onyx"]) {
@@ -1820,6 +1877,16 @@ html[data-theme="dark"] body.inkwell-root:not([data-preset="ink"]):not([data-pre
   --fg-meta:    #B49A78;
   --link:       #F4EFE6;
   --link-hover: #E0895A;
+  --band-bg:    var(--surface);
+  --band-fg:    var(--fg);
+  --logo-plate: var(--logo-plate-on);
+  --logo-plate-pad: 0.25rem 0.5rem;
+  --vd-pro:      #4ADE80;
+  --vd-pro-bg:   rgba(74, 222, 128, 0.10);
+  --vd-con:      #F87171;
+  --vd-con-bg:   rgba(248, 113, 113, 0.10);
+  --vd-badge:    #FBBF24;
+  --vd-badge-bg: rgba(251, 191, 36, 0.12);
 }
 
 /* =============================================================
@@ -1971,6 +2038,124 @@ header:has(> .ink-nav-search), nav:has(> .ink-nav-search) { position: relative; 
 /* Line length for the prose block on layouts whose article column is wider than the reading measure. */
 .ink-measure-prose {
   max-width: var(--measure-prose, 65ch);
+}
+
+/* The reading column of the Neutral post layout: the boxes above the body and the body itself share
+   one width, so every edge lines up. "On this page" stays a single column inside it, because two
+   columns of 300px wrap the longer headings (the two-column rule above keys on the window, not the box). */
+.ink-reading-column {
+  max-width: var(--measure-prose, 640px);
+}
+.ink-reading-column .ink-toc__list {
+  columns: 1;
+}
+
+
+/* "At a glance" key facts (Views/Blog/_KeyFacts.cshtml). The label column takes what its longest label
+   needs but never more than about a third of the box, so the values keep room to read in the reading
+   column; on a phone each label sits above its value. */
+.ink-keyfacts__list {
+  display: grid;
+  grid-template-columns: fit-content(34%) minmax(0, 1fr);
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .ink-keyfacts__list { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .ink-keyfacts__list dd + dt { margin-top: 0.6rem; }
+}
+/* Neutral post: article column + sticky sidebar. One column below 1024px: head (title, image, answer box),
+   then the sidebar blocks, then the body. From 1024px the column starts at the breadcrumb's edge and the
+   sidebar sits on the right, sticky while the body scrolls. */
+.ink-post-grid {
+  --measure-article: 672px;
+  display: grid;
+  grid-template-columns: minmax(0, var(--measure-article));
+  grid-template-areas: "head" "aside" "main" "related";
+}
+.ink-post-head    { grid-area: head; min-width: 0; }
+.ink-post-aside   { grid-area: aside; min-width: 0; }
+.ink-post-main    { grid-area: main; min-width: 0; }
+.ink-post-related { grid-area: related; min-width: 0; }
+.ink-post-aside .ink-toc__list { columns: 1; }
+/* Magazine post: the same grid inside the Magazine navbar's container and gutter. */
+.ink-mag-post { max-width: var(--container); margin: 0 auto; padding: 0 var(--gutter); }
+.ink-mag-post .ink-related { grid-area: related; }
+/* Classic and Neutral home pages: the post pages' column and sidebar. The list takes the article
+   column at the container's left edge and the widgets the 300px sidebar on the right; on a phone
+   the posts come first. The widget stack scrolls with the page: pinned, it hid the lower widgets
+   until the end of the list. */
+.ink-home-grid {
+  --measure-article: 672px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "main" "aside";
+  padding: 1.5rem 0;
+}
+.ink-home-head { grid-area: head; min-width: 0; margin-bottom: var(--sp-8); }
+.ink-home-main { grid-area: main; min-width: 0; }
+.ink-home-aside { grid-area: aside; min-width: 0; margin-top: var(--sp-12); }
+/* Category, tag and search headers inside the article column take its width and edge. */
+.ink-home-head .ink-search-head,
+.ink-home-head .ink-category-trail { max-width: none; margin: 0; padding-inline: 0; }
+.ink-home-head .ink-search-head { padding-top: 0; }
+/* The 404 inside the article column: left-aligned at the column's edge instead of a centred block. */
+.ink-home-main .ink-404 { max-width: none; margin: 0; padding: 0; text-align: start; }
+.ink-home-main .ink-404 p, .ink-home-main .ink-404 form { margin-inline: 0; }
+/* The 410 page inside the article column: left-aligned from the top instead of centred in the viewport. */
+.ink-home-main .ink-gone { align-items: flex-start; justify-content: flex-start; min-height: 0; text-align: start; padding-inline: 0; }
+.ink-home-main .ink-gone p, .ink-home-main .ink-gone svg { margin-inline: 0; }
+.ink-home-main .ink-gone .ink-gone__actions { align-items: flex-start; justify-content: flex-start; }
+@media (min-width: 1024px) {
+  .ink-home-grid {
+    grid-template-columns: minmax(0, var(--measure-article)) minmax(240px, 300px);
+    grid-template-areas: "head aside" "main aside";
+    grid-template-rows: auto 1fr;
+    justify-content: space-between;
+    column-gap: 3rem;
+  }
+  .ink-home-aside { margin-top: 0; }
+}
+/* Verdict roundup post: the same grid in the wider container. In the article column the methodology
+   steps take two columns instead of four. */
+.vd-wrap--sidebar { max-width: var(--container); }
+/* The sans-serif narrative runs wider than the serif bodies: 656px keeps it near 75 characters a line. */
+.vd-wrap--sidebar .ink-post-grid { --measure-article: 656px; }
+/* The display-size title (up to 84px) wrapped to four lines in the article column; the h1 scale fits it.
+   The title carries an inline font-size, hence !important. */
+.vd-wrap--sidebar .ink-post-head h1 { font-size: var(--fs-h1) !important; }
+.vd-wrap--sidebar .ink-post-main .vd-method-grid { grid-template-columns: 1fr 1fr; }
+/* Three picks fit the column only if no card can grow past its share: cap the tracks, tighten the
+   padding and let a long badge wrap (it was nowrap, which pushed the cards past the column edge). */
+.vd-wrap--sidebar .ink-post-main .vd-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-4); }
+.vd-wrap--sidebar .ink-post-main .vd-pick { padding: var(--sp-5); min-width: 0; }
+.vd-wrap--sidebar .ink-post-main .vd-badge { white-space: normal; border-radius: var(--r-1); }
+@media (max-width: 900px) { .vd-wrap--sidebar .ink-post-main .vd-picks { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .vd-wrap--sidebar .ink-post-main .vd-method-grid { grid-template-columns: 1fr; } }
+/* The essay header opens with --sp-16 of space; the sidebar starts level with its first line. */
+@media (min-width: 1024px) { .ink-mag-post .ink-post-aside { padding-top: var(--sp-16); } }
+/* A Magazine CMS page opens with its breadcrumb, not the essay header's space: the sidebar starts at the top. */
+.ink-mag-post--page .ink-post-aside { padding-top: 0; }
+/* Space above the breadcrumb and below the page. Set here, not with py-* utilities: the
+   .ink-mag-post padding shorthand would override them. */
+.ink-mag-post.ink-mag-post--page { padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
+@media (min-width: 1024px) { .ink-mag-post.ink-mag-post--page { padding-top: var(--sp-12); padding-bottom: var(--sp-12); } }
+@media (min-width: 1024px) {
+  .ink-post-grid {
+    grid-template-columns: minmax(0, var(--measure-article)) minmax(240px, 300px);
+    grid-template-areas: "head aside" "main aside" "related related";
+    justify-content: space-between;
+    column-gap: 3rem;
+  }
+  /* The sidebar fills its grid area (head + body rows); "At a glance" sits at the top and scrolls away,
+     "On this page" sticks below it while the body scrolls. */
+  .ink-post-aside .ink-keyfacts { margin-top: 0 !important; font-size: 0.9rem; }
+  .ink-post-aside__sticky { position: sticky; top: 1.5rem; max-height: calc(100vh - 3rem); overflow-y: auto; }
+  .ink-post-aside .ink-keyfacts + .ink-post-aside__sticky,
+  .ink-post-aside__sticky:first-child .ink-toc { margin-top: 0; }
+  /* 300px is too narrow for label beside value: stack them, as on a phone. */
+  .ink-post-aside .ink-keyfacts__list { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+  .ink-post-aside .ink-keyfacts__list dd + dt { margin-top: 0.6rem; }
 }
 
 /* Comment form feedback, placed beside the form it belongs to. */

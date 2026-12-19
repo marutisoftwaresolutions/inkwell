@@ -10,13 +10,20 @@ public class ErrorController : Controller
     private readonly ITenantContext _tenantContext;
     private readonly ErrorLogService _errorLog;
     private readonly IPostRepository _posts;
+    private readonly ICustomThemeSettingRepository _themeSettings;
+    private readonly ICategoryRepository _categories;
+    private readonly ITagRepository _tags;
 
-    public ErrorController(ISettingRepository settings, ITenantContext tenantContext, ErrorLogService errorLog, IPostRepository posts)
+    public ErrorController(ISettingRepository settings, ITenantContext tenantContext, ErrorLogService errorLog, IPostRepository posts,
+        ICustomThemeSettingRepository themeSettings, ICategoryRepository categories, ITagRepository tags)
     {
         _settings = settings;
         _tenantContext = tenantContext;
         _errorLog = errorLog;
         _posts = posts;
+        _themeSettings = themeSettings;
+        _categories = categories;
+        _tags = tags;
     }
 
     [Route("error/{statusCode}")]
@@ -48,25 +55,41 @@ public class ErrorController : Controller
                 ViewBag.RequestedPath = HttpContext.Request.Path.Value ?? "/";
                 try
                 {
-                    var recent = await _posts.GetPostsAsync(new PostFilter
-                    {
-                        Status = Blog.Core.Domain.PostStatus.Published,
-                        AuthorId = userId == Guid.Empty ? null : userId,
-                        Page = 1, PageSize = 24
-                    });
-                    ViewBag.PopularPosts = recent.Items.OrderByDescending(p => p.ViewCount).Take(5).ToList();
+                    ViewBag.PopularPosts = await _posts.GetMostReadAsync(5, Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, userId));
                 }
                 catch { ViewBag.PopularPosts = new List<Blog.Core.Domain.Post>(); }
+                await LoadListingSidebarAsync(userId);
                 return View("NotFound");
             case 410:
                 // Deliberately retired URL (e.g. a legacy product route). Distinct from 404 so the
                 // page can explain the removal and point at what replaced it.
                 ViewData["Title"] = "Page No Longer Available";
+                // The sidebar's Popular Post box is the "somewhere useful" here; the page itself lists nothing.
+                try { ViewBag.PopularPosts = await _posts.GetMostReadAsync(4, Blog.Core.Services.SiteScopeRules.ListingAuthor(_tenantContext.IsCloudMode, userId)); }
+                catch { ViewBag.PopularPosts = new List<Blog.Core.Domain.Post>(); }
+                await LoadListingSidebarAsync(userId);
                 return View("Gone");
             default:
                 ViewData["Title"] = "An Error Occurred";
                 return View("GenericError");
         }
+    }
+
+    /// <summary>
+    /// The index layout, categories and tags for the listing sidebar. Classic and Neutral show the 404 and 410 pages in
+    /// the article column with that sidebar (2026-12-13). Fail open: if anything here throws, LayoutIndex stays null and
+    /// the page renders in its plain centred form without a sidebar. An error page must never fail.
+    /// </summary>
+    private async Task LoadListingSidebarAsync(Guid userId)
+    {
+        try
+        {
+            var theme = await _themeSettings.GetAllAsync(userId);
+            ViewBag.LayoutIndex = theme.FirstOrDefault(s => s.SettingKey == "layout-index")?.EffectiveValue ?? "Neutral";
+            ViewBag.Categories = await _categories.GetPublicAsync(userId);
+            ViewBag.Tags = await _tags.GetPublicAsync(userId);
+        }
+        catch { ViewBag.LayoutIndex = null; }
     }
 }
 

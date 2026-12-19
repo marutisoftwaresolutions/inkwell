@@ -110,12 +110,8 @@
         const addSelect = document.getElementById('addPostSelect');
         const addBtn = document.getElementById('addPostBtn');
 
-        function slugify(v) {
-            return v.toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-        }
-        document.getElementById('seriesTitle').addEventListener('input', function () {
-            // Only auto-fill slug if it was left empty (never clobber an existing slug on edit).
-        });
+        // An existing series keeps its address when its title changes (InkwellDesk.bindSlug).
+        document.addEventListener('DOMContentLoaded', function () { InkwellDesk.bindSlug(document.querySelector('input[name="slug"], input[name="Slug"]'), { follow: false }); });
 
         function renumber() {
             const items = list.querySelectorAll('li');

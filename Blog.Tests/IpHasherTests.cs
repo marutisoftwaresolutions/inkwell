@@ -71,6 +71,41 @@ public class IpHasherTests : IDisposable
         Assert.Equal("", hasher.Hash(""));
     }
 
+    // Startup sets the keys path to null when the configured folder cannot be written (Program.cs).
+    // The hasher then threw from its constructor, and because it is injected into the page-view beacon
+    // and the public forms controller, every POST /pv and every form post answered 500.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void No_key_folder_at_all_still_constructs_and_hashes(string? directory)
+    {
+        var hasher = new IpHasher(directory, new EphemeralDataProtectionProvider(), NullLogger<IpHasher>.Instance);
+
+        var first = hasher.Hash("203.0.113.7");
+        Assert.Matches("^[0-9a-f]{64}$", first);
+        Assert.Equal(first, hasher.Hash("203.0.113.7"));          // stable for the life of the process
+        Assert.NotEqual(first, hasher.Hash("203.0.113.8"));
+        Assert.Equal("", hasher.Hash(""));
+    }
+
+    [Fact]
+    public void Startup_hands_the_hasher_the_same_nullable_path_it_clears_on_failure()
+    {
+        // Guards the wiring, not the class: if Program.cs stops passing keysPath (the variable the
+        // catch block nulls), this test must be revisited together with the fallback above.
+        var program = File.ReadAllText(Path.Combine(RepoRoot(), "Blog.Web", "Program.cs"));
+        Assert.Contains("keysPath = null;", program);
+        Assert.Contains("new Blog.Web.Services.IpHasher(keysPath,", program);
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Blog.slnx"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new InvalidOperationException("Repository root not found.");
+    }
+
     [Fact]
     public void A_secret_the_key_ring_cannot_read_is_replaced_not_fatal()
     {

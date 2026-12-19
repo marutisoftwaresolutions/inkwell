@@ -14,9 +14,10 @@ Google Search Console Data/
 **/.vs/
 
 # Secrets — never in the image; supplied at runtime via -e / docker-compose env vars.
-appsettings.json
-appsettings.*.json
-!appsettings.example.json
+# The leading **/ matters: a bare name matches the top folder only, and the settings files live in Blog.Web/.
+**/appsettings.json
+**/appsettings.*.json
+!**/appsettings.example.json
 .env
 !.env.example
 
@@ -27,11 +28,11 @@ Blog.Web/wwwroot/uploads/**
 Blog.Web/wwwroot/og-cache/**
 !Blog.Web/wwwroot/og-cache/.gitkeep
 
-*.sqlite
-*.sqlite3
-*.db
-*.db-shm
-*.db-wal
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.db-shm
+**/*.db-wal
 
 README.md
 CHANGELOG.md

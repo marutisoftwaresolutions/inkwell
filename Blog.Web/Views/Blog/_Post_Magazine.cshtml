@@ -4,9 +4,16 @@
     var primaryCategory = Model.Categories.FirstOrDefault();
 }
 
-<article>
+@* Column and sidebar, as in the Neutral layout (inkwell.css, .ink-post-grid): the page sits in the same
+   container and gutter as the Magazine navbar; the article column holds the header, cover, answer box,
+   essay, FAQ, tags and share at one width, and on wide screens a sidebar on the right shows "At a glance"
+   and keeps "On this page" in view. Below 1024px the sidebar sits between the answer box and the essay. *@
+@{ var toc = Blog.Core.Services.TableOfContents.Build(Model.Html); }
+<div class="ink-mag-post">
+<article class="ink-post-grid">
+    <div class="ink-post-head">
     @* ── Essay header ──────────────────────────────────────────── *@
-    <header style="max-width:var(--measure-prose);margin:0 auto;padding:var(--sp-16) var(--gutter) var(--sp-8);">
+    <header style="padding:var(--sp-16) 0 var(--sp-8);">
 
         @* Eyebrow: section · breadcrumb *@
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:var(--sp-5);">
@@ -73,26 +80,29 @@
         </div>
     </header>
 
-    @* ── Feature image (full-width bleed then back to prose) ───── *@
+    @* ── Feature image: the article column's width, so its edges line up with the title and the text. *@
     @if (!string.IsNullOrEmpty(Model.FeatureImage))
     {
-        <div style="max-width:var(--measure-wide);margin:0 auto var(--sp-12);padding:0 var(--gutter);">
+        <div style="margin:0 0 var(--sp-12);">
             <img src="@Model.FeatureImage" alt="@Model.Title" class="ink-essay-cover" fetchpriority="high" decoding="async" />
         </div>
     }
 
-    @* ── Essay body ────────────────────────────────────────────── *@
-    <div class="ink-essay-wrap" style="padding-top:0;">
-        <div style="max-width:var(--measure-prose);margin:0 auto;padding:0 var(--gutter);">
-            <partial name="_AnswerCapsule" model="Model" />
-            <partial name="_KeyFacts" model="Model" />
-            <partial name="_CustomFieldDetails" />
-            <partial name="_HowTo" model="Model" />
-        </div>
-        @{ var toc = Blog.Core.Services.TableOfContents.Build(Model.Html); }
-        <div style="max-width:var(--measure-prose);margin:0 auto;padding:0 var(--gutter);">
+        <partial name="_AnswerCapsule" model="Model" />
+    </div>
+
+    @* ── Sidebar: "At a glance", then "On this page" (which stays in view on wide screens) ── *@
+    <div class="ink-post-aside">
+        <partial name="_KeyFacts" model="Model" />
+        <div class="ink-post-aside__sticky">
             <partial name="_TableOfContents" model="toc.Entries" />
         </div>
+    </div>
+
+    @* ── Essay body ────────────────────────────────────────────── *@
+    <div class="ink-post-main">
+        <partial name="_CustomFieldDetails" />
+        <partial name="_HowTo" model="Model" />
         <div class="ink-essay-body dropcap" data-reading-body>
             @Html.Raw(toc.Html)
         </div>
@@ -156,6 +166,7 @@
                 <i class="bi bi-linkedin" style="font-size:14px;"></i>
             </a>
         </div>
+    </div>@* end of the article column *@
 
         @* ── Related essays ──────────────────────────────────────── *@
         @{
@@ -163,7 +174,7 @@
         }
         @if (relatedPosts != null && relatedPosts.Any())
         {
-            <div class="ink-related">
+            <div class="ink-post-related ink-related">
                 <div class="eyebrow" style="margin-bottom:var(--sp-6);">More to read</div>
                 <div class="ink-related-grid">
                     @foreach (var rp in relatedPosts.Take(3))
@@ -191,7 +202,7 @@
                 </div>
             </div>
         }
-    </div>
 </article>
+</div>
 
 @* Comments are rendered by Post.cshtml for all layouts *@

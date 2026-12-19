@@ -1,10 +1,13 @@
+using Blog.Core.Services;
 using Microsoft.Extensions.Logging;
 
 namespace Blog.Infrastructure.Data;
 
 /// <summary>
-/// MigrationService is disabled — the SQL Server LocalDB 'blog' database
-/// already has all beacon_ tables created manually via SSMS.
+/// Brings an existing database up to the schema this release expects, on every start. Each change is
+/// written to be safe to run again, and runs as its own step (<see cref="MigrationSteps"/>): a step that
+/// fails is logged and listed in <see cref="Failures"/>, which Program.cs shows on Admin → Dashboard, and
+/// the steps after it still run. A fresh install gets the same schema from DBScripts/init.sql.
 /// </summary>
 public class MigrationService
 {
@@ -80,7 +83,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ErrorLogs')
                 BEGIN
-                    CREATE TABLE ErrorLogs (
+                    CREATE TABLE dbo.ErrorLogs (
                         Id BIGINT IDENTITY(1,1) PRIMARY KEY,
                         Fingerprint NVARCHAR(64) NOT NULL,
                         StatusCode INT NOT NULL,
@@ -101,7 +104,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'CustomThemeSettings')
                 BEGIN
-                    CREATE TABLE CustomThemeSettings (
+                    CREATE TABLE dbo.CustomThemeSettings (
                         Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         UserId UNIQUEIDENTIFIER NOT NULL,
                         SettingGroup NVARCHAR(100) NOT NULL DEFAULT 'general',
@@ -116,7 +119,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Members')
                 BEGIN
-                    CREATE TABLE Members (
+                    CREATE TABLE dbo.Members (
                         Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         Uuid UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
                         Email NVARCHAR(320) NOT NULL,
@@ -137,7 +140,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Newsletters')
                 BEGIN
-                    CREATE TABLE Newsletters (
+                    CREATE TABLE dbo.Newsletters (
                         Id            UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         Name          NVARCHAR(200) NOT NULL,
                         Slug          NVARCHAR(200) NOT NULL,
@@ -153,7 +156,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Labels')
                 BEGIN
-                    CREATE TABLE Labels (
+                    CREATE TABLE dbo.Labels (
                         Id   UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         Name NVARCHAR(200) NOT NULL,
                         Slug NVARCHAR(200) NOT NULL,
@@ -163,7 +166,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'MemberLabels')
                 BEGIN
-                    CREATE TABLE MemberLabels (
+                    CREATE TABLE dbo.MemberLabels (
                         MemberId UNIQUEIDENTIFIER NOT NULL REFERENCES Members(Id) ON DELETE CASCADE,
                         LabelId  UNIQUEIDENTIFIER NOT NULL REFERENCES Labels(Id)  ON DELETE CASCADE,
                         CONSTRAINT PK_MemberLabels PRIMARY KEY (MemberId, LabelId)
@@ -172,7 +175,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'MemberNewsletters')
                 BEGIN
-                    CREATE TABLE MemberNewsletters (
+                    CREATE TABLE dbo.MemberNewsletters (
                         MemberId     UNIQUEIDENTIFIER NOT NULL REFERENCES Members(Id)     ON DELETE CASCADE,
                         NewsletterId UNIQUEIDENTIFIER NOT NULL REFERENCES Newsletters(Id) ON DELETE CASCADE,
                         Subscribed   BIT NOT NULL DEFAULT 1,
@@ -182,7 +185,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Emails')
                 BEGIN
-                    CREATE TABLE Emails (
+                    CREATE TABLE dbo.Emails (
                         Id           UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         PostId       UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id)       ON DELETE CASCADE,
                         NewsletterId UNIQUEIDENTIFIER NOT NULL REFERENCES Newsletters(Id) ON DELETE NO ACTION,
@@ -197,7 +200,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Redirects')
                 BEGIN
-                    CREATE TABLE Redirects (
+                    CREATE TABLE dbo.Redirects (
                         Id        UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         [From]    NVARCHAR(850)  NOT NULL,
                         [To]      NVARCHAR(2000) NOT NULL,
@@ -208,7 +211,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Snippets')
                 BEGIN
-                    CREATE TABLE Snippets (
+                    CREATE TABLE dbo.Snippets (
                         Id        UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
                         Name      NVARCHAR(200) NOT NULL,
                         Lexical   NVARCHAR(MAX) NULL,
@@ -219,7 +222,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'PageViews')
                 BEGIN
-                    CREATE TABLE PageViews (
+                    CREATE TABLE dbo.PageViews (
                         Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId   UNIQUEIDENTIFIER     NOT NULL,
                         Path      NVARCHAR(500)        NOT NULL,
@@ -268,7 +271,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'AuditLogs')
                 BEGIN
-                    CREATE TABLE AuditLogs (
+                    CREATE TABLE dbo.AuditLogs (
                         Id         BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId    UNIQUEIDENTIFIER     NOT NULL,
                         UserId     UNIQUEIDENTIFIER     NOT NULL,
@@ -291,7 +294,7 @@ public class MigrationService
                 -- Series / collections (DBScripts/2026-07-31_create-series-tables.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Series')
                 BEGIN
-                    CREATE TABLE Series (
+                    CREATE TABLE dbo.Series (
                         Id          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
                         Title       NVARCHAR(255)    NOT NULL,
                         Slug        NVARCHAR(255)    NOT NULL,
@@ -305,7 +308,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'SeriesPosts')
                 BEGIN
-                    CREATE TABLE SeriesPosts (
+                    CREATE TABLE dbo.SeriesPosts (
                         SeriesId  UNIQUEIDENTIFIER NOT NULL REFERENCES Series(Id) ON DELETE CASCADE,
                         PostId    UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id)  ON DELETE CASCADE,
                         SortOrder INT              NOT NULL DEFAULT 0,
@@ -318,7 +321,7 @@ public class MigrationService
                 -- Content importer (DBScripts/2026-07-31_create-import-tables.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ImportJobs')
                 BEGIN
-                    CREATE TABLE ImportJobs (
+                    CREATE TABLE dbo.ImportJobs (
                         Id            UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
                         OwnerId       UNIQUEIDENTIFIER NOT NULL,
                         Source        NVARCHAR(20)     NOT NULL,
@@ -339,7 +342,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ImportItems')
                 BEGIN
-                    CREATE TABLE ImportItems (
+                    CREATE TABLE dbo.ImportItems (
                         Id       BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         JobId    UNIQUEIDENTIFIER NOT NULL REFERENCES ImportJobs(Id) ON DELETE CASCADE,
                         ItemType NVARCHAR(20)   NOT NULL,
@@ -358,7 +361,7 @@ public class MigrationService
                 -- IP firewall rules (DBScripts/2026-08-15_create-ip-firewall-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'IpFirewallRules')
                 BEGIN
-                    CREATE TABLE IpFirewallRules (
+                    CREATE TABLE dbo.IpFirewallRules (
                         Id            BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         IpAddress     NVARCHAR(45)   NOT NULL,
                         Kind          NVARCHAR(10)   NOT NULL DEFAULT 'Block',
@@ -387,7 +390,7 @@ public class MigrationService
                 -- AI/search crawler visibility (DBScripts/2026-09-05_create-crawler-visits-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'CrawlerVisits')
                 BEGIN
-                    CREATE TABLE CrawlerVisits (
+                    CREATE TABLE dbo.CrawlerVisits (
                         Id         BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId    UNIQUEIDENTIFIER NOT NULL,
                         Crawler    NVARCHAR(60)     NOT NULL,
@@ -406,7 +409,7 @@ public class MigrationService
                 -- Scheduled-job ledger (DBScripts/2026-09-15_create-jobs-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Jobs')
                 BEGIN
-                    CREATE TABLE Jobs (
+                    CREATE TABLE dbo.Jobs (
                         Name           NVARCHAR(100)  NOT NULL PRIMARY KEY,
                         LastStartedAt  DATETIME2      NULL,
                         LastFinishedAt DATETIME2      NULL,
@@ -419,7 +422,7 @@ public class MigrationService
                 -- Self-service password reset (DBScripts/2026-09-15_create-password-reset-tokens-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'PasswordResetTokens')
                 BEGIN
-                    CREATE TABLE PasswordResetTokens (
+                    CREATE TABLE dbo.PasswordResetTokens (
                         Id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         UserId    UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
                         TokenHash NVARCHAR(128)    NOT NULL,
@@ -432,10 +435,21 @@ public class MigrationService
                     CREATE INDEX IX_PasswordResetTokens_User_CreatedAt ON PasswordResetTokens (UserId, CreatedAt DESC);
                 END
 
+                -- Desk sign-ins ended with Sign out (DBScripts/2026-12-13_create-ended-sessions-table.sql)
+                IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'EndedSessions')
+                BEGIN
+                    CREATE TABLE dbo.EndedSessions (
+                        SessionId UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_EndedSessions PRIMARY KEY,
+                        UserId    UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+                        EndedAt   DATETIME2        NOT NULL CONSTRAINT DF_EndedSessions_EndedAt DEFAULT SYSUTCDATETIME()
+                    );
+                    CREATE INDEX IX_EndedSessions_EndedAt ON EndedSessions (EndedAt);
+                END
+
                 -- Scheduled SQL script files, Admin → Scheduled scripts (DBScripts/2026-11-01_create-scheduledscripts-table.sql, ADR-0039)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ScheduledScripts')
                 BEGIN
-                    CREATE TABLE ScheduledScripts (
+                    CREATE TABLE dbo.ScheduledScripts (
                         Id             UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         Name           NVARCHAR(100)    NOT NULL,
                         ScriptFile     NVARCHAR(260)    NOT NULL,
@@ -459,7 +473,7 @@ public class MigrationService
                 -- API keys, Profile → API keys (DBScripts/2026-11-12_create-apikeys-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'ApiKeys')
                 BEGIN
-                    CREATE TABLE ApiKeys (
+                    CREATE TABLE dbo.ApiKeys (
                         Id         UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         UserId     UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
                         Name       NVARCHAR(60)     NOT NULL,
@@ -479,7 +493,7 @@ public class MigrationService
                 -- Goal counters (DBScripts/2026-11-13_create-goalcounts-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'GoalCounts')
                 BEGIN
-                    CREATE TABLE GoalCounts (
+                    CREATE TABLE dbo.GoalCounts (
                         OwnerId UNIQUEIDENTIFIER NOT NULL,
                         Day     DATE             NOT NULL,
                         GoalKey NVARCHAR(40)     NOT NULL,
@@ -490,7 +504,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'PostNotes')
                 BEGIN
-                    CREATE TABLE PostNotes (
+                    CREATE TABLE dbo.PostNotes (
                         Id             UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         PostId         UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id) ON DELETE CASCADE,
                         UserId         UNIQUEIDENTIFIER NOT NULL,
@@ -516,7 +530,7 @@ public class MigrationService
                 -- Search Console daily rows (DBScripts/2026-09-15_create-search-performance-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'SearchPerformance')
                 BEGIN
-                    CREATE TABLE SearchPerformance (
+                    CREATE TABLE dbo.SearchPerformance (
                         Id          BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId     UNIQUEIDENTIFIER NOT NULL,
                         [Date]      DATE             NOT NULL,
@@ -534,7 +548,7 @@ public class MigrationService
                 -- Post/page revision history (DBScripts/2026-09-15_create-revisions-table.sql)
                 IF NOT EXISTS (SELECT * FROM sys.tables WHERE name = 'Revisions')
                 BEGIN
-                    CREATE TABLE Revisions (
+                    CREATE TABLE dbo.Revisions (
                         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         EntityType      NVARCHAR(20)     NOT NULL,
                         EntityId        UNIQUEIDENTIFIER NOT NULL,
@@ -614,7 +628,7 @@ public class MigrationService
                 -- Outbound webhooks and their delivery log (DBScripts/2026-09-27_create-webhooks-tables.sql)
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Webhooks')
                 BEGIN
-                    CREATE TABLE Webhooks (
+                    CREATE TABLE dbo.Webhooks (
                         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         OwnerId         UNIQUEIDENTIFIER NOT NULL,
                         Name            NVARCHAR(100)    NOT NULL,
@@ -631,7 +645,7 @@ public class MigrationService
                 
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'WebhookDeliveries')
                 BEGIN
-                    CREATE TABLE WebhookDeliveries (
+                    CREATE TABLE dbo.WebhookDeliveries (
                         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         WebhookId       UNIQUEIDENTIFIER NOT NULL
                                         CONSTRAINT FK_WebhookDeliveries_Webhooks REFERENCES Webhooks(Id) ON DELETE CASCADE,
@@ -659,7 +673,7 @@ public class MigrationService
                 -- Header and footer navigation menus (DBScripts/2026-09-27_create-menu-items-table.sql)
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'MenuItems')
                 BEGIN
-                    CREATE TABLE MenuItems (
+                    CREATE TABLE dbo.MenuItems (
                         Id           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         OwnerId      UNIQUEIDENTIFIER NOT NULL,
                         Location     NVARCHAR(20)     NOT NULL,
@@ -732,7 +746,7 @@ public class MigrationService
                 -- Newsletter sending (DBScripts/2026-10-05_create-newsletter-issues-and-deliveries.sql, ADR-0028)
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'NewsletterIssues')
                 BEGIN
-                    CREATE TABLE NewsletterIssues (
+                    CREATE TABLE dbo.NewsletterIssues (
                         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         OwnerId         UNIQUEIDENTIFIER NOT NULL,
                         Subject         NVARCHAR(200)    NOT NULL,
@@ -759,7 +773,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'NewsletterDeliveries')
                 BEGIN
-                    CREATE TABLE NewsletterDeliveries (
+                    CREATE TABLE dbo.NewsletterDeliveries (
                         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         IssueId         UNIQUEIDENTIFIER NOT NULL
                                         CONSTRAINT FK_NewsletterDeliveries_Issues REFERENCES NewsletterIssues(Id) ON DELETE CASCADE,
@@ -778,7 +792,7 @@ public class MigrationService
                 -- Direct push to WordPress and Ghost (DBScripts/2026-10-14_create-export-pushes.sql, ADR-0029)
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'ExportPushes')
                 BEGIN
-                    CREATE TABLE ExportPushes (
+                    CREATE TABLE dbo.ExportPushes (
                         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         Target          NVARCHAR(20)     NOT NULL,
                         SiteUrl         NVARCHAR(300)    NOT NULL,
@@ -801,7 +815,7 @@ public class MigrationService
 
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'ExportPushItems')
                 BEGIN
-                    CREATE TABLE ExportPushItems (
+                    CREATE TABLE dbo.ExportPushItems (
                         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         PushId          UNIQUEIDENTIFIER NOT NULL
                                         CONSTRAINT FK_ExportPushItems_Pushes REFERENCES ExportPushes(Id) ON DELETE CASCADE,
@@ -824,7 +838,7 @@ public class MigrationService
                 -- Contact forms (DBScripts/2026-10-14_create-forms.sql, ADR-0030)
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Forms')
                 BEGIN
-                    CREATE TABLE Forms (
+                    CREATE TABLE dbo.Forms (
                         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
                         OwnerId         UNIQUEIDENTIFIER NOT NULL,
                         FormKey         NVARCHAR(60)     NOT NULL,
@@ -843,7 +857,7 @@ public class MigrationService
                 
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'FormSubmissions')
                 BEGIN
-                    CREATE TABLE FormSubmissions (
+                    CREATE TABLE dbo.FormSubmissions (
                         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         FormId          UNIQUEIDENTIFIER NOT NULL
                                         CONSTRAINT FK_FormSubmissions_Forms REFERENCES Forms(Id) ON DELETE CASCADE,
@@ -859,14 +873,42 @@ public class MigrationService
                     CREATE INDEX IX_FormSubmissions_Address ON FormSubmissions (AddressHash, CreatedAt);
                     CREATE INDEX IX_FormSubmissions_Content ON FormSubmissions (FormId, ContentHash);
                 END
+
+                -- Content indexes (DBScripts/2026-12-13_add-post-and-comment-indexes.sql): comments by post, posts by status and date, posts by tag and by category
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Comments') AND name = 'IX_Comments_PostId_Status')
+                    CREATE INDEX IX_Comments_PostId_Status ON Comments (PostId, Status) INCLUDE (CreatedAt);
+                -- Content index IX_Posts_Status_PublishedAt
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Posts') AND name = 'IX_Posts_Status_PublishedAt')
+                    CREATE INDEX IX_Posts_Status_PublishedAt ON Posts (Status, PublishedAt DESC) INCLUDE (AuthorId, ScheduledAt, Visibility);
+                -- Content index IX_PostTags_TagId
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('PostTags') AND name = 'IX_PostTags_TagId')
+                    CREATE INDEX IX_PostTags_TagId ON PostTags (TagId);
+                -- Content index IX_PostCategories_CategoryId
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('PostCategories') AND name = 'IX_PostCategories_CategoryId')
+                    CREATE INDEX IX_PostCategories_CategoryId ON PostCategories (CategoryId);
 ";
             
-            await Dapper.SqlMapper.ExecuteAsync(connection, sql);
-            _logger.LogInformation("MigrationService: Schema updates applied successfully.");
+            // One step at a time, each with room for an index build on a large table. It used to be a single batch
+            // with the default 30-second limit, so the first failure skipped everything after it on every start.
+            var steps = MigrationSteps.Split(sql);
+            var failed = 0;
+            foreach (var step in steps)
+            {
+                try
+                {
+                    await Dapper.SqlMapper.ExecuteAsync(connection, step.Sql, commandTimeout: StepTimeoutSeconds);
+                }
+                catch (Exception ex)
+                {
+                    failed++;
+                    Fail(ex, step.Name);
+                }
+            }
+            if (failed == 0) _logger.LogInformation("MigrationService: {Count} schema steps checked, all applied.", steps.Count);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "MigrationService: Error applying schema updates.");
+            Fail(ex, "Schema upgrade");
         }
         await SeedReferenceDataAsync();
         await EnsureReportProceduresAsync();
@@ -879,6 +921,27 @@ public class MigrationService
     /// </summary>
     public IReadOnlyList<string> Deferred => _deferred;
     private readonly List<string> _deferred = new();
+
+    /// <summary>
+    /// Upgrade steps that failed on this start, each as "step: first line of the error". Program.cs puts them on
+    /// Admin → Dashboard; until 2026-12-13 a failed upgrade was a single log line and the site started half-upgraded
+    /// without a word, failing later on whatever page needed the missing piece.
+    /// </summary>
+    public IReadOnlyList<string> Failures => _failures;
+    private readonly List<string> _failures = new();
+
+    /// <summary>Each step may take this long: room for an index on a big table, short of the host giving up on the start.</summary>
+    public const int StepTimeoutSeconds = 300;
+
+    /// <summary>The phrase every failure is logged with, so a deployment check can look for one string.</summary>
+    public const string FailureLogPhrase = "MigrationService: upgrade step failed";
+
+    private void Fail(Exception ex, string step)
+    {
+        var message = (ex.Message ?? ex.GetType().Name).Split('\n')[0].Trim();
+        _failures.Add($"{step}: {message}");
+        _logger.LogError(ex, FailureLogPhrase + " ({Step})", step);
+    }
 
     /// <summary>
     /// The daily summary tables (DBScripts/2026-10-22_create-crawlervisitdaily-table.sql, …pageviewdaily-table.sql) and the
@@ -895,7 +958,7 @@ public class MigrationService
             await Dapper.SqlMapper.ExecuteAsync(connection, @"
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'CrawlerVisitDaily')
                 BEGIN
-                    CREATE TABLE CrawlerVisitDaily (
+                    CREATE TABLE dbo.CrawlerVisitDaily (
                         Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId   UNIQUEIDENTIFIER NOT NULL,
                         [Day]     DATE             NOT NULL,
@@ -914,7 +977,7 @@ public class MigrationService
                 -- DBScripts/2026-10-22_create-pageviewdaily-table.sql
                 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'PageViewDaily')
                 BEGIN
-                    CREATE TABLE PageViewDaily (
+                    CREATE TABLE dbo.PageViewDaily (
                         Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
                         OwnerId   UNIQUEIDENTIFIER NOT NULL,
                         [Day]     DATE             NOT NULL,
@@ -932,7 +995,7 @@ public class MigrationService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "MigrationService: Error creating the report procedures.");
+            Fail(ex, "Report procedures");
         }
     }
 
@@ -993,7 +1056,7 @@ public class MigrationService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "MigrationService: Error checking the report indexes.");
+            Fail(ex, "Report indexes");
         }
     }
 
@@ -1309,7 +1372,7 @@ END;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "MigrationService: Error seeding reference data (Settings falls back to the runtime's lists).");
+            Fail(ex, "Reference data (Settings falls back to the built-in lists)");
         }
     }
 }

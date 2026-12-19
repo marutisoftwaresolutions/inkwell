@@ -20,10 +20,14 @@ public class CategoriesController : Controller
         _audit = audit;
     }
 
+    /// <summary>Categories and tags belong to the site owner on a self-hosted site (one shared set for every writer), to the account in cloud mode.</summary>
+    private Task<Guid> OwnerAsync() =>
+        HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>().TaxonomyOwnerAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var categories = await _categories.GetAllAsync(userId);
         ViewData["ListSearchPlaceholder"] = "Search categories";
         // Parents before their children; the view indents by depth and offers every category as a parent.
@@ -48,7 +52,7 @@ public class CategoriesController : Controller
             slug = name.ToLower().Trim().Replace(" ", "-").Replace("_", "-").Replace(".", "");
         }
 
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         if (await _categories.SlugExistsAsync(slug, userId))
         {
             TempData["Error"] = "Slug already exists.";
@@ -80,7 +84,7 @@ public class CategoriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Move(Guid id, Guid? parentId, string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var all = await _categories.GetAllAsync(userId);
         var category = all.FirstOrDefault(c => c.Id == id);
         if (category is null) return NotFound();
@@ -105,7 +109,7 @@ public class CategoriesController : Controller
     [HttpGet("describe/{id}")]
     public async Task<IActionResult> Describe(Guid id, string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var category = await _categories.GetByIdAsync(id, userId);
         if (category is null) return NotFound();
         return View("~/Views/Shared/ArchiveDescription.cshtml", new Blog.Web.Models.ArchiveDescriptionModel(
@@ -117,7 +121,7 @@ public class CategoriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Describe(Guid id, string? description, string? q, int page = 1)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         var category = await _categories.GetByIdAsync(id, userId);
         if (category is null) return NotFound();
 
@@ -145,7 +149,7 @@ public class CategoriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var userId = await OwnerAsync();
         await _categories.DeleteAsync(id, userId);
         await _audit.LogAsync(AuditActions.CategoryDeleted, "Category", id.ToString());
         TempData["Success"] = "Category deleted.";

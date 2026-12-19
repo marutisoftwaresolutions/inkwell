@@ -14,8 +14,9 @@ public sealed record CrawlerVerificationMethod(IReadOnlyList<string> RangeUrls, 
 /// <see cref="CrawlerIdentifier"/> names to the verification its operator publishes, and holds the
 /// pure matching logic. Sources (checked 2026-09-27): Google "Verify requests from Google crawlers",
 /// OpenAI "Overview of OpenAI crawlers", Apple "About Applebot", Bing "Verify Bingbot", Perplexity
-/// crawler docs. Operators that publish no machine-checkable method (Meta, Anthropic, Amazon's HTML
-/// list, Common Crawl, …) have none here, and their visits stay unverified rather than guessed.
+/// crawler docs; Anthropic, Amazon, DuckDuckGo and three more Google agents were added 2026-12-13.
+/// Operators that publish no machine-checkable method (Meta, Mistral's training crawler, ByteDance,
+/// Cohere, Common Crawl, …) have none here, and their visits stay unverified rather than guessed.
 /// </summary>
 public static class CrawlerVerification
 {
@@ -31,9 +32,35 @@ public static class CrawlerVerification
         ["GPTBot"] = new(["https://openai.com/gptbot.json"], []),
         ["OAI-SearchBot"] = new(["https://openai.com/searchbot.json"], []),
         ["ChatGPT-User"] = new(["https://openai.com/chatgpt-user.json"], []),
+        ["OAI-AdsBot"] = new(["https://openai.com/adsbot.json"], []),                   // read 2026-11-29: the shared prefix format
+        ["MistralAI-User"] = new(["https://mistral.ai/mistralai-user-ips.json"], []),   // read 2026-11-29: the shared prefix format
+        ["MistralAI-Index"] = new(["https://mistral.ai/mistralai-index-ips.json"], []), // read 2026-11-29: the shared prefix format
         ["PerplexityBot"] = new(["https://www.perplexity.com/perplexitybot.json"], []),
         ["Perplexity-User"] = new(["https://www.perplexity.com/perplexity-user.json"], []),
+
+        // Added 2026-12-13, each list read at its operator's link that day. List-only (no reverse DNS), so a
+        // failed check is reported and never withdraws the firewall's crawler protection (IsProvenImpostor).
+        // Anthropic links one shared list for all its agents (support article 8896518, list dated 2026-12-08).
+        ["ClaudeBot"] = new([AnthropicList], []),
+        ["Claude-SearchBot"] = new([AnthropicList], []),
+        ["Claude-User"] = new([AnthropicList], []),
+        // DuckDuckGo's DuckAssistBot page links this list.
+        ["DuckAssistBot"] = new(["https://duckduckgo.com/duckassistbot.json"], []),
+        // Amazon publishes each list as JSON inside an HTML page; ParsePrefixes reads it out (see there).
+        ["Amazonbot"] = new(["https://developer.amazon.com/amazonbot/ip-addresses/"], []),
+        ["Amzn-SearchBot"] = new(["https://developer.amazon.com/amazonbot/searchbot-ip-addresses/"], []),
+        ["Amzn-User"] = new(["https://developer.amazon.com/amazonbot/live-ip-addresses/"], []),
+        // Google: Google-CloudVertexBot is a common crawler (common-crawlers.json, crawl-…googlebot.com).
+        // Google-Agent uses user-triggered-agents.json (its own page). Google-run user-triggered fetchers use
+        // user-triggered-fetchers-google.json. Google gives no per-agent DNS name for those two, so they are
+        // list-only; user-triggered-fetchers.json is deliberately not used, because those addresses belong
+        // to anyone's app on Google Cloud.
+        ["Google-CloudVertexBot"] = new(["https://developers.google.com/static/crawling/ipranges/common-crawlers.json"], [".googlebot.com"]),
+        ["Google-Agent"] = new(["https://developers.google.com/static/crawling/ipranges/user-triggered-agents.json"], []),
+        ["Google-GeminiNotebook"] = new(["https://developers.google.com/static/crawling/ipranges/user-triggered-fetchers-google.json"], []),
     };
+
+    private const string AnthropicList = "https://claude.com/crawling/bots.json";
 
     /// <summary>The published method for this crawler, or null when its operator publishes none.</summary>
     public static CrawlerVerificationMethod? For(string crawler) =>
@@ -42,10 +69,15 @@ public static class CrawlerVerification
     /// <summary>Every range list any method uses, for warming or testing.</summary>
     public static IEnumerable<string> AllRangeUrls => Methods.Values.SelectMany(m => m.RangeUrls).Distinct();
 
-    /// <summary>Parses the shared prefix-list format; malformed entries are skipped, malformed JSON throws.</summary>
+    /// <summary>
+    /// Parses the shared prefix-list format; malformed entries are skipped, malformed JSON throws.
+    /// Two variations are accepted because Amazon publishes them (read 2026-12-13): the JSON sits inside an
+    /// HTML page's <c>&lt;pre&gt;&lt;code&gt;</c> block, its search-bot list names the key <c>ip_prefix</c>,
+    /// and two of its lists give bare addresses with no prefix length (taken as one address each).
+    /// </summary>
     public static IReadOnlyList<IPNetwork> ParsePrefixes(string json)
     {
-        using var doc = JsonDocument.Parse(json);
+        using var doc = JsonDocument.Parse(ExtractJson(json));
         var list = new List<IPNetwork>();
         if (!doc.RootElement.TryGetProperty("prefixes", out var prefixes) || prefixes.ValueKind != JsonValueKind.Array)
             return list;
@@ -53,11 +85,41 @@ public static class CrawlerVerification
         foreach (var entry in prefixes.EnumerateArray())
         {
             if (entry.ValueKind != JsonValueKind.Object) continue;
-            foreach (var name in new[] { "ipv4Prefix", "ipv6Prefix" })
-                if (entry.TryGetProperty(name, out var value) && IPNetwork.TryParse(value.GetString(), out var net))
+            foreach (var name in new[] { "ipv4Prefix", "ipv6Prefix", "ip_prefix" })
+                if (entry.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                    && TryParseNetwork(value.GetString(), out var net))
                     list.Add(net);
         }
         return list;
+    }
+
+    private static bool TryParseNetwork(string? text, out IPNetwork net)
+    {
+        if (IPNetwork.TryParse(text, out net)) return true;
+        if (text is not null && !text.Contains('/') && IPAddress.TryParse(text, out var address))
+        {
+            net = new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The JSON document itself when the body is JSON; otherwise the object that holds <c>"prefixes"</c>,
+    /// read out of an HTML page (from the brace before the key to the end of its <c>&lt;/code&gt;</c> block).
+    /// Anything else is returned unchanged, so the JSON parser rejects it and the list counts as unavailable.
+    /// </summary>
+    private static string ExtractJson(string body)
+    {
+        var trimmed = body.TrimStart();
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('[')) return body;
+
+        var key = body.IndexOf("\"prefixes\"", StringComparison.Ordinal);
+        if (key < 0) return body;
+        var start = body.LastIndexOf('{', key);
+        var end = body.IndexOf("</code>", key, StringComparison.OrdinalIgnoreCase);
+        if (start < 0 || end < 0) return body;
+        return WebUtility.HtmlDecode(body[start..end]);
     }
 
     public static bool InRanges(IReadOnlyList<IPNetwork> ranges, string? ip)

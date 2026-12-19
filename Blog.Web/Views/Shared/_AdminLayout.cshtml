@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="~/css/desk.css" asp-append-version="true" />
     <!-- Desk extras and editor skins -->
     <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
-    <script defer src="~/lib/alpinejs/alpine.min.js"></script>
+    <script defer src="~/lib/alpinejs/alpine.min.js" asp-append-version="true"></script>
     @* Sidebar rail preference is applied before first paint so the shell never jumps. *@
     <script>try{if(localStorage.getItem('desk.rail')==='1')document.documentElement.setAttribute('data-desk-rail','true');}catch(e){}</script>
 </head>
@@ -287,7 +287,7 @@
         </div>
     </main>
 
-    <script src="~/lib/htmx/htmx.min.js"></script>
+    <script src="~/lib/htmx/htmx.min.js" asp-append-version="true"></script>
     @* Placed errors (design rule 12): on load, scroll the first field-level validation message into view and focus its input. Works for every editor without per-view code. *@
     <script>
         document.addEventListener('DOMContentLoaded', function () {

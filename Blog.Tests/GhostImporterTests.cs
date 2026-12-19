@@ -62,6 +62,7 @@ public class GhostImporterTests : IDisposable
         var m = new GhostImporter().Analyze(_file);
         Assert.Equal(ImportSource.Ghost, m.Source);
         Assert.Equal("Ghost JSON", m.DetectedFormat);
+        Assert.DoesNotContain(m.Warnings, w => w.Contains("site address"));
     }
 
     [Fact]
@@ -94,5 +95,53 @@ public class GhostImporterTests : IDisposable
         var draft = Assert.IsType<ParsedPost>(records.First(r => r.Type == ImportItemType.Post && r.SourceId == "p3").Payload);
         Assert.Contains("Lexical body", draft.Html);
         Assert.Contains("<p>", draft.Html);
+    }
+
+    [Fact]
+    public void Without_a_site_url_the_placeholder_becomes_a_site_relative_path_and_never_reaches_the_body()
+    {
+        // Same export without its settings: Ghost exports made by hand or by older tools often lack the url.
+        var json = SampleJson.Replace("\"settings\": [ { \"key\": \"url\", \"value\": \"https://ghost.example.com\" } ]", "\"settings\": []")
+                             .Replace("<p>Hi <img", "<p>See <a href=\\\"__GHOST_URL__/about/\\\">about</a>. Hi <img");
+        Assert.DoesNotContain("ghost.example.com", json);
+        var file = Path.Combine(Path.GetTempPath(), $"ghost-nourl-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, json);
+        try
+        {
+            Assert.Contains(new GhostImporter().Analyze(file).Warnings, w => w.Contains("does not record its site address"));
+
+            var records = new GhostImporter().ReadRecords(file).ToList();
+            var hello = Assert.IsType<ParsedPost>(records.First(r => r.Type == ImportItemType.Post && r.SourceId == "p1").Payload);
+            Assert.DoesNotContain("__GHOST_URL__", hello.Html);
+            Assert.Contains("src=\"/content/images/2023/02/inline.jpg\"", hello.Html);
+            Assert.Contains("href=\"/about/\"", hello.Html);
+            Assert.Equal("/content/images/2023/02/hero.jpg", hello.FeatureImageUrl);
+            Assert.Null(hello.OriginalLink);
+
+            // Images are still queued (and so imported from a ZIP's content/images folder and undone with the job).
+            Assert.Contains(records, r => r.Type == ImportItemType.Image && r.SourceId == "/content/images/2023/02/hero.jpg" && r.Title == "hero.jpg");
+            Assert.Contains(records, r => r.Type == ImportItemType.Image && r.SourceId == "/content/images/2023/02/inline.jpg");
+            Assert.All(records, r => Assert.DoesNotContain("__GHOST_URL__", System.Text.Json.JsonSerializer.Serialize(r.Payload, r.Payload.GetType())));
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Theory]
+    [InlineData("__GHOST_URL__/content/images/a.png", "https://g.example", "https://g.example/content/images/a.png")]
+    [InlineData("__GHOST_URL__/content/images/a.png", "https://g.example/", "https://g.example/content/images/a.png")]
+    [InlineData("__GHOST_URL__/content/images/a.png", null, "/content/images/a.png")]
+    [InlineData("__GHOST_URL__/content/images/a.png", " ", "/content/images/a.png")]
+    [InlineData("<a href=\"__GHOST_URL__/\">home</a>", null, "<a href=\"/\">home</a>")]
+    [InlineData("no placeholder", null, "no placeholder")]
+    public void The_placeholder_is_always_replaced(string value, string? baseUrl, string expected) =>
+        Assert.Equal(expected, GhostImporter.ResolveGhostUrls(value, baseUrl));
+
+    [Fact]
+    public void Image_extraction_takes_ghost_relative_paths_but_no_other_relative_address()
+    {
+        var urls = new HtmlRewriter().ExtractImageUrls(
+            "<img src=\"/content/images/2023/a.png\"><img src=\"https://x.example/b.png\"><img src=\"/wp-content/c.png\">" +
+            "<img src=\"//evil.example/content/images/d.png\"><img src=\"content/images/e.png\"><img src=\"__GHOST_URL__/content/images/f.png\">");
+        Assert.Equal(new[] { "/content/images/2023/a.png", "https://x.example/b.png" }, urls);
     }
 }

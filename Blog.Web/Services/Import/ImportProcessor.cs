@@ -28,15 +28,20 @@ public class ImportProcessor
     private readonly HtmlRewriter _rewriter;
     private readonly ILogger<ImportProcessor> _logger;
 
+    // Whose categories and tags an import files into: the site owner on a self-hosted site, the importing account in cloud mode.
+    private readonly SiteScope? _scope;
+
     public ImportProcessor(IImportJobRepository imports, IPostRepository posts, IPageRepository pages,
         ICategoryRepository categories, ITagRepository tags, ICommentRepository comments, IMediaRepository media,
-        IRedirectRepository redirects, ImageImportService imageImport, HtmlRewriter rewriter, ILogger<ImportProcessor> logger)
+        IRedirectRepository redirects, ImageImportService imageImport, HtmlRewriter rewriter, ILogger<ImportProcessor> logger,
+        SiteScope? scope = null)
     {
         _imports = imports;
         _posts = posts;
         _pages = pages;
         _categories = categories;
         _tags = tags;
+        _scope = scope;
         _comments = comments;
         _media = media;
         _redirects = redirects;
@@ -90,6 +95,7 @@ public class ImportProcessor
         ImportItem item, ImportOptions opts, ImportJob job)
     {
         var ownerId = job.OwnerId;
+        var taxonomyOwner = _scope is null ? ownerId : await _scope.TaxonomyOwnerAsync(ownerId);
         var jobId = job.Id;
         switch (item.ItemType)
         {
@@ -102,17 +108,17 @@ public class ImportProcessor
             {
                 if (!opts.ImportCategories) return (ImportItemStatus.Skipped, null, null);
                 var t = Deserialize<ParsedTerm>(item.DataJson);
-                var existing = await _categories.GetBySlugAsync(t.Slug, ownerId);
+                var existing = await _categories.GetBySlugAsync(t.Slug, taxonomyOwner);
                 if (existing != null) return (ImportItemStatus.Imported, existing.Id, null);
                 // Only a category this import creates is placed under its parent; one the site already had is never moved.
                 Guid? parentId = null;
                 if (!string.IsNullOrWhiteSpace(t.ParentSlug))
                 {
-                    var parent = await _categories.GetBySlugAsync(t.ParentSlug, ownerId);
-                    if (parent != null && Blog.Core.Services.CategoryTree.CanPlaceUnder(await _categories.GetAllAsync(ownerId), Guid.Empty, parent.Id))
+                    var parent = await _categories.GetBySlugAsync(t.ParentSlug, taxonomyOwner);
+                    if (parent != null && Blog.Core.Services.CategoryTree.CanPlaceUnder(await _categories.GetAllAsync(taxonomyOwner), Guid.Empty, parent.Id))
                         parentId = parent.Id;
                 }
-                var id = await _categories.CreateAsync(new Category { Name = t.Name, Slug = t.Slug, AuthorId = ownerId, ParentId = parentId });
+                var id = await _categories.CreateAsync(new Category { Name = t.Name, Slug = t.Slug, AuthorId = taxonomyOwner, ParentId = parentId });
                 return (ImportItemStatus.Imported, id, null);
             }
 
@@ -120,9 +126,9 @@ public class ImportProcessor
             {
                 if (!opts.ImportTags) return (ImportItemStatus.Skipped, null, null);
                 var t = Deserialize<ParsedTerm>(item.DataJson);
-                var existing = await _tags.GetBySlugAsync(t.Slug, ownerId);
+                var existing = await _tags.GetBySlugAsync(t.Slug, taxonomyOwner);
                 if (existing != null) return (ImportItemStatus.Imported, existing.Id, null);
-                var id = await _tags.CreateAsync(new Tag { Name = t.Name, Slug = t.Slug, AuthorId = ownerId });
+                var id = await _tags.CreateAsync(new Tag { Name = t.Name, Slug = t.Slug, AuthorId = taxonomyOwner });
                 return (ImportItemStatus.Imported, id, null);
             }
 

@@ -4,28 +4,42 @@
 <div class="container xl:max-w-6xl mx-auto px-4 py-6 lg:py-10">
 
     <!-- Breadcrumb -->
-    <div class="flex items-center gap-2 text-sm mb-6" style="color: var(--muted-foreground);">
+    <div class="flex items-center gap-2 text-sm mb-6" style="color: var(--fg-meta);">
         <a href="/" class="hover:opacity-80">Home</a>
         <i class="bi bi-chevron-right text-xs"></i>
         <span>@Model.Title</span>
     </div>
 
-    <article class="max-w-4xl mx-auto w-full">
-        <header class="mb-8 border-b border-dashed pb-6" style="border-color: var(--border);">
-            <h1 class="text-3xl md:text-4xl font-medium leading-tight">@Model.Title</h1>
-        </header>
+    @* Column and sidebar, as on Neutral posts (inkwell.css, .ink-post-grid): the page column starts at the
+       breadcrumb's left edge and holds the title, image and content at one width; on wide screens a sidebar
+       on the right keeps "On this page" in view when the page has enough headings for one. Below 1024px it
+       sits between the image and the content. *@
+    @{ var toc = Blog.Core.Services.TableOfContents.Build(Model.Content); }
+    <article class="ink-post-grid">
+        <div class="ink-post-head">
+            <header class="mb-8 border-b border-dashed pb-6" style="border-color: var(--border);">
+                <h1 class="text-3xl md:text-4xl font-medium leading-tight">@Model.Title</h1>
+            </header>
 
-        @if (!string.IsNullOrEmpty(Model.FeaturedImageUrl))
-        {
-            <div class="mb-8 overflow-hidden">
-                <img src="@Model.FeaturedImageUrl" alt="@Model.Title" class="w-full h-auto object-cover" fetchpriority="high" decoding="async" />
+            @if (!string.IsNullOrEmpty(Model.FeaturedImageUrl))
+            {
+                <div class="mb-8 overflow-hidden">
+                    <img src="@Model.FeaturedImageUrl" alt="@Model.Title" class="w-full h-auto object-cover" fetchpriority="high" decoding="async" />
+                </div>
+            }
+        </div>
+
+        <div class="ink-post-aside">
+            <div class="ink-post-aside__sticky">
+                <partial name="_TableOfContents" model="toc.Entries" />
             </div>
-        }
+        </div>
 
-        <div class="post-prose" style="font-family: var(--font-body); line-height: 1.8;">
-            @Html.Raw(Model.Content)
-            <partial name="_CustomFieldDetails" />
-
+        <div class="ink-post-main">
+            <div class="post-prose" style="font-family: var(--font-body); line-height: 1.8;">
+                @Html.Raw(toc.Html)
+                <partial name="_CustomFieldDetails" />
+            </div>
         </div>
     </article>
 </div>

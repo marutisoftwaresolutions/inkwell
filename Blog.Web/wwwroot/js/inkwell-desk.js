@@ -184,7 +184,35 @@
         leave(a.href);
     }, true);
 
-    window.InkwellDesk = { busy, track, isDirty, markClean, submit, leave };
+    // slugify(text): what a title becomes as an address: lowercase letters, digits and single hyphens, none at the ends.
+    const slugify = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+
+    // bindSlug(input, { source, follow }): the one behaviour for every address ("slug") box in the Desk.
+    //  - While typing, characters that cannot be in an address are dropped and spaces become hyphens, but a hyphen
+    //    at the end is left alone until the box loses focus. Each view used to trim on every keystroke, so "best-"
+    //    became "best" at once and a hyphenated address could only be pasted; the caret also jumped to the end.
+    //  - With a source (the title box) and follow true, the address follows the title until the author types an
+    //    address of their own. follow is false for anything that already has a public address: editing the title
+    //    of a published post used to rewrite its URL without a word.
+    const bindSlug = (input, opts) => {
+        if (!input) return;
+        const o = opts || {};
+        const whileTyping = (text) => String(text || '').toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-+/, '');
+        input.addEventListener('input', () => {
+            input.dataset.manual = 'true';
+            const before = input.value, caret = input.selectionStart;
+            const after = whileTyping(before);
+            if (after === before) return;
+            // Keep the caret where the author is working: count what survives to the left of it.
+            const left = whileTyping(before.slice(0, caret == null ? before.length : caret)).length;
+            input.value = after;
+            try { input.setSelectionRange(left, left); } catch (e) { /* not a text selection: nothing to restore */ }
+        });
+        input.addEventListener('blur', () => { const tidy = slugify(input.value); if (tidy !== input.value) input.value = tidy; });
+        if (o.source && o.follow) o.source.addEventListener('input', () => { if (!input.dataset.manual) input.value = slugify(o.source.value); });
+    };
+
+    window.InkwellDesk = { busy, track, isDirty, markClean, submit, leave, slugify, bindSlug };
 })();
 
 /*

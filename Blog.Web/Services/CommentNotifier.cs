@@ -59,9 +59,10 @@ public sealed class CommentNotifier
             var recipients = CommentNotice.Recipients(s.CommentNotifyEmails, authorEmail);
             if (recipients.Count == 0 || !_throttle.TryTake(ownerId, DateTime.UtcNow)) return;
 
-            // Links use the configured site address when there is one, so a forged Host header cannot aim them elsewhere.
-            var canonical = _config["CanonicalHost"];
-            var baseUrl = !string.IsNullOrWhiteSpace(canonical) ? $"https://{canonical.Trim()}" : $"{http.Request.Scheme}://{http.Request.Host}";
+            // Links use an address the site has been told is its own; a comment is an anonymous request and its
+            // Host header is the sender's to choose. With no such address the notice is not sent (SiteOrigin).
+            var baseUrl = SiteOrigin.For(http, _config);
+            if (baseUrl is null) return;
             var message = CommentNotice.Build(s.SiteName, post.Title, $"{baseUrl}/{post.Slug}", $"{baseUrl}/admin/comments?status=pending",
                 comment.AuthorName, comment.Content, held: comment.Status != CommentStatus.Approved, isReply: comment.ParentId is not null);
 

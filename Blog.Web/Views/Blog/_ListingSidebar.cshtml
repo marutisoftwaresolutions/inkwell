@@ -1,0 +1,98 @@
+@* The listing sidebar: Category, Popular Post and Tags. Shared by the Classic and Neutral home, archive and author
+   pages and by the series pages (2026-12-13), so the boxes are written once. ViewData["SidebarStyle"] = "Classic" draws
+   solid, shadowed boxes; anything else the Neutral dashed ones. Reads ViewBag.Categories, PopularPosts, Tags and the
+   selected category and tag slugs. ViewData["SidebarHidePopular"] = true drops the Popular Post box (the 404 page
+   lists the most-read posts itself). Colours come from the Inkwell preset tokens (--surface, --bg, --fg, --fg-meta,
+   --border), so the boxes follow dark presets such as ink and onyx as well as the dark scheme (2026-12-13). *@
+@{
+    var selectedCategories = ViewBag.SelectedCategories as List<string> ?? new List<string>();
+    var selectedTags = ViewBag.SelectedTags as List<string> ?? new List<string>();
+    var popularPosts = ViewBag.PopularPosts as List<Blog.Core.Domain.Post> ?? new List<Blog.Core.Domain.Post>();
+    var classic = ViewData["SidebarStyle"] as string == "Classic";
+    var box = classic ? "border border-solid shadow-sm rounded" : "border border-dashed";
+    var rule = classic ? "border-b border-solid shadow-sm rounded" : "border-b border-dashed";
+
+    string GetToggleUrl(string type, string slug) =>
+        // Each chip goes to its own archive (or clears when active); never a filter combination (ADR-0038).
+        Blog.Core.Services.ListingQuery.FacetUrl(type, slug, selectedCategories, selectedTags);
+}
+<div class="flex flex-col gap-4 lg:gap-6">
+
+    <!-- Category Widget -->
+    <div class="@box" style="background: var(--surface); border-color: var(--border); color: var(--fg);">
+        <h3 class="w-full px-6 py-3 @rule" style="border-color: var(--border);">Category</h3>
+        <div class="py-3 px-6">
+            <ul class="flex flex-col">
+                @if (ViewBag.Categories != null)
+                {
+                    foreach (var cat in (IEnumerable<Blog.Core.Domain.Category>)ViewBag.Categories)
+                    {
+                        bool isSelected = selectedCategories.Contains(cat.Slug);
+                        <li class="relative">
+                            <a href="@GetToggleUrl("category", cat.Slug)" class="flex items-center gap-3 justify-between py-1.5 hover:opacity-80 @(isSelected ? "font-bold" : "")">
+                                <span>@cat.Name</span>
+                                <span>(@cat.PostCount)</span>
+                            </a>
+                        </li>
+                    }
+                }
+            </ul>
+        </div>
+    </div>
+
+    <!-- Popular Post Widget -->
+    @if (popularPosts.Any() && ViewData["SidebarHidePopular"] is not true)
+    {
+        <div class="@box" style="background: var(--surface); border-color: var(--border); color: var(--fg);">
+            <h3 class="w-full px-6 py-3 @rule" style="border-color: var(--border);">Popular Post</h3>
+            <div class="p-6 flex flex-col">
+                @foreach (var pop in popularPosts.Take(4))
+                {
+                    <a href="/@pop.Slug" class="flex gap-2 py-3 @rule last:border-b-0" style="border-color: var(--border);">
+                        @if (!string.IsNullOrEmpty(pop.FeatureImage))
+                        {
+                            <img src="@pop.FeatureImage" alt="@pop.Title" class="w-16 h-16 object-cover flex-shrink-0" loading="lazy" decoding="async" />
+                        }
+                        else
+                        {
+                            <div class="w-16 h-16 flex-shrink-0 flex items-center justify-center" style="background: var(--border);">
+                                <i class="bi bi-image" style="color: var(--fg-meta);"></i>
+                            </div>
+                        }
+                        <div class="flex flex-col gap-1">
+                            <h4 class="text-sm capitalize hover:opacity-80">@(pop.Title.Length > 45 ? pop.Title.Substring(0, 45) + " ..." : pop.Title)</h4>
+                            <span class="text-sm" style="color: var(--fg-meta);">@Dates.Medium(pop.PublishedAt)</span>
+                        </div>
+                    </a>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Tags Widget -->
+    @if (ViewBag.Tags != null)
+    {
+        var allTags = (IEnumerable<Blog.Core.Domain.Tag>)ViewBag.Tags;
+        if (allTags.Any())
+        {
+            <div class="@box" style="background: var(--surface); border-color: var(--border); color: var(--fg);">
+                <h3 class="w-full px-6 py-3 @rule" style="border-color: var(--border);">Tags</h3>
+                <div class="p-6">
+                    <ul class="flex flex-wrap items-center gap-2 text-sm">
+                        @foreach (var tag in allTags)
+                        {
+                            bool isSelected = selectedTags.Contains(tag.Slug);
+                            <li>
+                                <a href="@GetToggleUrl("tags", tag.Slug)"
+                                   class="flex py-1 px-3 border hover:opacity-80 @(isSelected ? "font-bold" : "")"
+                                   style="background: var(--bg); border-color: var(--border); color: var(--fg);">
+                                    @tag.Name
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        }
+    }
+</div>

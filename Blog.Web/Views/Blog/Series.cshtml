@@ -47,11 +47,18 @@
 <script type="application/ld+json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(collData))</script>
 <script type="application/ld+json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(breadcrumb))</script>
 
-<div class="container xl:max-w-6xl mx-auto px-4 py-8 lg:py-12">
-    <div class="max-w-4xl mx-auto w-full">
+@{
+    // Classic and Neutral: the listing grid, with the header opening the article column, the parts under it and the
+    // sidebar boxes beside them, as on the home and archive pages (2026-12-13). Other layouts keep one centred column.
+    var indexLayout = ViewBag.LayoutIndex as string;
+    var inGrid = indexLayout == "Classic" || indexLayout == "Neutral";
+}
+<div class="container xl:max-w-6xl mx-auto px-4 @(inGrid ? null : "py-8 lg:py-12")">
+    <div class="@(inGrid ? "ink-home-grid" : "max-w-4xl mx-auto w-full")">
+        <div class="@(inGrid ? "ink-home-head" : null)">
 
         <!-- Breadcrumb -->
-        <div class="flex items-center gap-2 text-sm mb-6" style="color: var(--muted-foreground);">
+        <div class="flex items-center gap-2 text-sm mb-6" style="color: var(--fg-meta);">
             <a href="/" class="hover:opacity-80">Home</a>
             <span aria-hidden="true">/</span>
             <a href="/series" class="hover:opacity-80">Series</a>
@@ -59,17 +66,27 @@
             <span>@Model.Title</span>
         </div>
 
-        <header class="mb-8">
-            <div class="text-xs uppercase tracking-wide font-bold mb-2" style="color: var(--muted-foreground);">
+        <header class="@(inGrid ? null : "mb-8")">
+            <div class="text-xs uppercase tracking-wide font-bold mb-2" style="color: var(--fg-meta);">
                 @posts.Count-part series
             </div>
             <h1 class="text-3xl md:text-4xl font-medium mb-3 leading-tight">@Model.Title</h1>
             @if (!string.IsNullOrWhiteSpace(Model.Description))
             {
-                <p class="text-base" style="color: var(--muted-foreground);">@Model.Description</p>
+                <p class="text-base" style="color: var(--fg-meta);">@Model.Description</p>
             }
         </header>
+        </div>
 
+        @if (inGrid)
+        {
+            <aside class="ink-home-aside" aria-label="Categories, popular posts and tags">
+                @{ ViewData["SidebarStyle"] = indexLayout; }
+                <partial name="_ListingSidebar" />
+            </aside>
+        }
+
+        <div class="@(inGrid ? "ink-home-main" : null)">
         <ol class="space-y-4">
             @for (var i = 0; i < posts.Count; i++)
             {
@@ -79,21 +96,22 @@
                     : Blog.Core.Services.TextHelper.SmartTruncate(p.Plaintext, 160);
                 <li>
                     <a href="/@p.Slug" class="flex gap-4 rounded-lg border p-4 hover:opacity-90 transition-opacity" style="border-color: var(--border);">
-                        <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold" style="background: var(--muted); color: var(--foreground);">@(i + 1)</div>
+                        <div class="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold" style="background: var(--surface); color: var(--fg);">@(i + 1)</div>
                         @if (!string.IsNullOrWhiteSpace(p.FeatureImage))
                         {
                             <img src="@p.FeatureImage" alt="@p.Title" loading="lazy" decoding="async" class="hidden sm:block w-28 h-20 object-cover rounded-md flex-shrink-0" />
                         }
                         <div class="min-w-0">
-                            <h2 class="text-lg font-medium mb-1" style="color: var(--foreground);">@p.Title</h2>
+                            <h2 class="text-lg font-medium mb-1" style="color: var(--fg);">@p.Title</h2>
                             @if (!string.IsNullOrWhiteSpace(excerpt))
                             {
-                                <p class="text-sm line-clamp-2" style="color: var(--muted-foreground);">@excerpt</p>
+                                <p class="text-sm line-clamp-2" style="color: var(--fg-meta);">@excerpt</p>
                             }
                         </div>
                     </a>
                 </li>
             }
         </ol>
+        </div>
     </div>
 </div>

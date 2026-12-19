@@ -86,12 +86,12 @@ public class ReviewHardeningTests : IClassFixture<WebApplicationFactory<Program>
     public void Every_place_that_decodes_an_uploaded_picture_asks_the_guard_first()
     {
         var processing = Read("Blog.Web", "Services", "ImageProcessingService.cs");
-        Assert.True(processing.IndexOf("ImageGuard.Check(bytes)", StringComparison.Ordinal) < processing.IndexOf("Image.Load(bytes)", StringComparison.Ordinal));
+        Assert.True(processing.IndexOf("ImageGuard.Check(bytes)", StringComparison.Ordinal) < processing.IndexOf("ImageEngine.Decode(bytes)", StringComparison.Ordinal));
         var variants = Read("Blog.Web", "Services", "ResponsiveImageStore.cs");
-        Assert.True(variants.IndexOf("ImageGuard.Check(file)", StringComparison.Ordinal) < variants.IndexOf("Image.LoadAsync(file", StringComparison.Ordinal));
+        Assert.True(variants.IndexOf("ImageGuard.Check(file)", StringComparison.Ordinal) < variants.IndexOf("ImageEngine.Decode(file", StringComparison.Ordinal));
         var media = Read("Blog.Web", "Controllers", "MediaController.cs");
         Assert.Equal(2, media.Split("ImageGuard.Check(").Length - 1);            // crop and replace
-        Assert.DoesNotContain("Image.LoadAsync(file.OpenReadStream())", media);  // never straight from the request
+        Assert.DoesNotContain("DecodeAsync(file.OpenReadStream())", media);     // never straight from the request
     }
 
     // ── Replace: says what happened ──────────────────────────────────────────

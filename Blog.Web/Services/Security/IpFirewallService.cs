@@ -12,7 +12,7 @@ namespace Blog.Web.Services.Security;
 public sealed record FirewallOptions(
     bool Enabled, int ThresholdScore, int WindowMinutes, int BlockHours,
     bool Escalate, bool ProtectCrawlers, bool TrustProxyHeaders,
-    string Allowlist, bool NotifyOnBlock)
+    string Allowlist, bool NotifyOnBlock, int ProxyHops = 1)
 {
     /// <summary>Fail-open default used until settings load — the site keeps serving, nothing is blocked.</summary>
     public static readonly FirewallOptions Inert =
@@ -27,7 +27,10 @@ public sealed record FirewallOptions(
         ProtectCrawlers:   s.FirewallProtectSearchCrawlers,
         TrustProxyHeaders: s.FirewallTrustProxyHeaders,
         Allowlist:         s.FirewallIpAllowlist ?? "",
-        NotifyOnBlock:     s.FirewallNotifyOnBlock);
+        NotifyOnBlock:     s.FirewallNotifyOnBlock,
+        ProxyHops:         Math.Clamp(s.FirewallProxyHops, MinProxyHops, MaxProxyHops));
+
+    public const int MinProxyHops = 1, MaxProxyHops = 5;
 }
 
 /// <summary>
@@ -94,18 +97,40 @@ public sealed class IpFirewallService
         {
             if (_snapshot?.Options.TrustProxyHeaders == true)
             {
-                var cf = ctx.Request.Headers["CF-Connecting-IP"].ToString();
-                if (TryNormalize(cf, out var cfIp)) return cfIp;
-
-                var xff = ctx.Request.Headers["X-Forwarded-For"].ToString();
-                if (!string.IsNullOrWhiteSpace(xff) && TryNormalize(xff.Split(',')[0], out var xffIp))
-                    return xffIp;
+                if (ForwardedAddress(ctx.Request.Headers["CF-Connecting-IP"].ToString(), ctx.Request.Headers["X-Forwarded-For"].ToString(), _snapshot.Options.ProxyHops) is { } forwarded)
+                    return forwarded;
             }
 
             var remote = ctx.Connection.RemoteIpAddress;
             return remote is null ? "" : Normalize(remote);
         }
         catch { return ""; }
+    }
+
+    /// <summary>
+    /// The client address the trusted proxies report, or null to fall back to the connection's own address.
+    ///
+    /// X-Forwarded-For is read from the right. Each proxy appends the address the request reached it from,
+    /// so with <paramref name="proxyHops"/> trusted proxies in front, the entry that many from the right is
+    /// the one the outermost of them wrote; anything further left came with the request and is whatever the
+    /// sender typed. (Until 2026-11-29 the first entry was read, which a visitor sets freely behind any
+    /// proxy that appends.) A header with fewer entries than that did not come through all the proxies and
+    /// is ignored. CF-Connecting-IP is used only when there is no X-Forwarded-For at all: Cloudflare sends
+    /// both, and a proxy that is not Cloudflare passes a visitor's own CF-Connecting-IP straight through.
+    ///
+    /// A header never yields a loopback, private or link-local address: those are always on the allowlist
+    /// (never scored, never blocked, never made to wait at sign-in), so a request that claims one is judged
+    /// by the address it actually came from. Pure.
+    /// </summary>
+    public static string? ForwardedAddress(string? cfConnectingIp, string? xForwardedFor, int proxyHops = 1)
+    {
+        var hops = Math.Clamp(proxyHops, FirewallOptions.MinProxyHops, FirewallOptions.MaxProxyHops);
+        var entries = (xForwardedFor ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (entries.Length > 0)
+            return entries.Length >= hops && TryNormalize(entries[^hops], out var forwarded)
+                   && Blog.Core.Services.CrawlerVerification.IsCheckableAddress(forwarded) ? forwarded : null;
+
+        return TryNormalize(cfConnectingIp, out var cfIp) && Blog.Core.Services.CrawlerVerification.IsCheckableAddress(cfIp) ? cfIp : null;
     }
 
     private static bool TryNormalize(string? raw, out string ip)

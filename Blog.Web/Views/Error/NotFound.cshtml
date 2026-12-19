@@ -7,8 +7,14 @@
     // A guess at what they meant: the last path segment, de-slugged, seeds the search box.
     var seed = System.Text.RegularExpressions.Regex.Replace(requested.Trim('/').Split('/').LastOrDefault() ?? "", @"[-_]+", " ").Trim();
     if (seed.Length > 60) seed = seed[..60];
-}
 
+    // Classic and Neutral: the article column with the listing sidebar beside it, as on the home and archive pages
+    // (2026-12-13). The sidebar skips its Popular Post box: the page lists the most-read posts itself. Any other
+    // layout, or a failure loading the sidebar, keeps the centred block.
+    var indexLayout = ViewBag.LayoutIndex as string;
+    var inGrid = indexLayout == "Classic" || indexLayout == "Neutral";
+
+    Func<object?, object> notFound = @<text>
 @* A 404 is not the reader's fault and should not be a dead end: say what was asked for, offer
    search seeded with it, and show what other readers open most. *@
 <section class="ink-404">
@@ -40,6 +46,24 @@
         <a href="/">Home</a> · <a href="/feed">RSS</a><span id="ink-404-back" hidden> · <button type="button" class="ink-404__back" onclick="history.back()">Go back</button></span>
     </p>
 </section>
+</text>;
+}
+@if (inGrid)
+{
+    <div class="container xl:max-w-6xl mx-auto px-4">
+        <div class="ink-home-grid">
+            <aside class="ink-home-aside" aria-label="Categories and tags">
+                @{ ViewData["SidebarStyle"] = indexLayout; ViewData["SidebarHidePopular"] = true; }
+                <partial name="~/Views/Blog/_ListingSidebar.cshtml" />
+            </aside>
+            <div class="ink-home-main">@notFound(null)</div>
+        </div>
+    </div>
+}
+else
+{
+    @notFound(null)
+}
 <script>
     // "Go back" only means something when there is somewhere to go back to; without JavaScript it stays hidden.
     (function () { if (window.history.length > 1) { var b = document.getElementById('ink-404-back'); if (b) b.hidden = false; } })();

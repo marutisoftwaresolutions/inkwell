@@ -52,7 +52,7 @@ public class BackupsController : Controller
     }
 
     private BackupsViewModel BuildModel() => new(
-        _backups.List(), _backups.PendingRequest(), _backups.IsRunning(), _backups.Paths.Keep);
+        _backups.List(), _backups.PendingRequest(), _backups.IsRunning(), _backups.Paths.Keep, _backups.Paths.EveryDays);
 
     [HttpPost("create")]
     [ValidateAntiForgeryToken]
@@ -118,7 +118,7 @@ public class BackupsController : Controller
     }
 }
 
-public sealed record BackupsViewModel(IReadOnlyList<BackupFile> Files, BackupRequest? Pending, bool Running, int Keep)
+public sealed record BackupsViewModel(IReadOnlyList<BackupFile> Files, BackupRequest? Pending, bool Running, int Keep, int EveryDays = 0)
 {
     public bool InProgress => Pending is not null || Running;
 }

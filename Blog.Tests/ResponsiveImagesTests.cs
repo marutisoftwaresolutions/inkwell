@@ -4,8 +4,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Xunit;
 using ImageInfo = Blog.Core.Services.ImageInfo;
 
@@ -111,8 +109,7 @@ public class ResponsiveImagesTests : IDisposable
     {
         var file = Path.Combine(_root, rel.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        using var img = new Image<Rgba32>(w, h, new Rgba32(30, 90, 160));
-        if (file.EndsWith(".png")) img.SaveAsPng(file); else img.SaveAsJpeg(file);
+        File.WriteAllBytes(file, file.EndsWith(".png") ? TestPictures.Png(w, h) : TestPictures.Jpeg(w, h));
     }
 
     [Fact]
@@ -130,7 +127,7 @@ public class ResponsiveImagesTests : IDisposable
         {
             var copy = Path.Combine(_root, "uploads", "features", $"hero.jpg.w{w}.webp");
             Assert.True(File.Exists(copy));
-            var info = Image.Identify(copy);
+            var info = TestPictures.Size(copy);
             Assert.Equal(w, info.Width);
             Assert.InRange(info.Height, (int)Math.Round(840.0 * w / 1600) - 1, (int)Math.Round(840.0 * w / 1600) + 1);   // proportions kept
         }
@@ -161,7 +158,7 @@ public class ResponsiveImagesTests : IDisposable
         Assert.Contains("_responsive.EnsureVariantsAsync(saved.RelativeUrl", Read("Blog.Web", "Controllers", "MediaController.cs"));
     }
 
-    private sealed class Env : IWebHostEnvironment
+    internal sealed class Env : IWebHostEnvironment
     {
         public Env(string root) { WebRootPath = root; ContentRootPath = root; }
         public string WebRootPath { get; set; }

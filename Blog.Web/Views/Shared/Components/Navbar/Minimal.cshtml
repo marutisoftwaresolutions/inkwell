@@ -3,10 +3,10 @@
     var sortedPages = Model.Links;
 }
 
-<header class="sticky top-0 z-50 w-full relative" style="background: var(--background);">
+<header class="sticky top-0 z-50 w-full relative" style="background: var(--bg);">
 
     @* Top thick accent line *@
-    <div class="h-[2px] w-full" style="background: var(--foreground);"></div>
+    <div class="h-[2px] w-full" style="background: var(--fg);"></div>
 
     <div class="container xl:max-w-6xl mx-auto px-6">
         <div class="flex items-center justify-between" style="height: 4rem;">
@@ -14,13 +14,13 @@
             @* Left: Wordmark *@
             <a href="/" class="flex flex-col leading-none min-w-0">
                 <span class="text-2xl font-black uppercase hover:opacity-70 transition-opacity"
-                      style="font-family: var(--font-sans); color: var(--foreground); letter-spacing: -0.04em;">
+                      style="font-family: var(--font-sans); color: var(--fg); letter-spacing: -0.04em;">
                     @Model.SiteName
                 </span>
                 @if (!string.IsNullOrEmpty(Model.Tagline))
                 {
                     <span class="text-[10px] uppercase font-medium mt-0.5"
-                          style="color: var(--muted-foreground); letter-spacing: 0.18em;">@Model.Tagline</span>
+                          style="color: var(--fg-meta); letter-spacing: 0.18em;">@Model.Tagline</span>
                 }
             </a>
 
@@ -28,7 +28,7 @@
             @if (!string.IsNullOrEmpty(Model.SiteLogoUrl))
             {
                 <a href="/" class="absolute left-1/2 -translate-x-1/2">
-                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="h-8 w-auto object-contain" />
+                    <img src="@Model.SiteLogoUrl" alt="@Model.SiteName" class="ink-logo h-8 w-auto object-contain" />
                 </a>
             }
 
@@ -50,7 +50,7 @@
                          x-transition:leave="transition ease-in duration-100"
                          x-transition:leave-start="opacity-100"
                          x-transition:leave-end="opacity-0"
-                         style="display:none; background: var(--background); border-top: 2px solid var(--foreground);"
+                         style="display:none; background: var(--bg); border-top: 2px solid var(--fg);"
                          class="absolute end-0 top-full min-w-52 z-50 shadow-xl">
                         <a href="/" class="flex items-center gap-3 px-5 py-3.5 text-sm font-bold uppercase hover:opacity-50 transition-opacity border-b"
                            style="border-color: var(--border); letter-spacing: 0.12em;">
@@ -61,7 +61,7 @@
                         {
                             <a href="@navPage.Href" target="@(navPage.OpenInNewTab ? "_blank" : null)" rel="@(navPage.OpenInNewTab ? "noopener" : null)"
                                class="flex items-center px-5 py-3 text-sm uppercase hover:opacity-50 transition-opacity border-b"
-                               style="border-color: var(--border); color: var(--foreground); letter-spacing: 0.08em;">
+                               style="border-color: var(--border); color: var(--fg); letter-spacing: 0.08em;">
                                 @if (navPage.Depth > 0) { <span aria-hidden="true">— </span> }@navPage.Title
                             </a>
                         }
@@ -74,7 +74,7 @@
                 {
                     <a href="/admin/dashboard"
                        class="hidden md:flex items-center ms-3 px-4 h-8 text-xs font-bold uppercase hover:opacity-70 transition-opacity"
-                       style="background: var(--foreground); color: var(--background); letter-spacing: 0.1em;">
+                       style="background: var(--fg); color: var(--bg); letter-spacing: 0.1em;">
                         Dashboard
                     </a>
                 }

@@ -23,14 +23,18 @@ public sealed class IpHasher
 {
     public const string FileName = "ip-hash.secret";
 
-    private readonly string _secretPath;
+    private readonly string? _secretPath;
     private readonly IDataProtector _protector;
     private readonly ILogger<IpHasher> _log;
     private readonly Lazy<byte[]> _secret;
 
-    public IpHasher(string secretDirectory, IDataProtectionProvider provider, ILogger<IpHasher> log)
+    /// <param name="secretDirectory">The key-ring folder, or null when startup found it unwritable and
+    /// fell back to the framework's default key storage. Null must never throw here: this type is
+    /// resolved for every page-view beacon and public form post, so a throwing constructor turned each
+    /// of them into a 500 on a host whose configured keys folder did not exist.</param>
+    public IpHasher(string? secretDirectory, IDataProtectionProvider provider, ILogger<IpHasher> log)
     {
-        _secretPath = Path.Combine(secretDirectory, FileName);
+        _secretPath = string.IsNullOrWhiteSpace(secretDirectory) ? null : Path.Combine(secretDirectory, FileName);
         _protector = provider.CreateProtector("Inkwell.IpHashSecret.v1");
         _log = log;
         _secret = new Lazy<byte[]>(LoadOrCreate, LazyThreadSafetyMode.ExecutionAndPublication);
@@ -45,6 +49,12 @@ public sealed class IpHasher
 
     private byte[] LoadOrCreate()
     {
+        if (_secretPath is null)
+        {
+            _log.LogWarning("No writable key folder is available, so the IP hash secret is kept in memory only; reader hashes will change on restart. Set DataProtection:KeysPath to a writable folder.");
+            return RandomNumberGenerator.GetBytes(32);
+        }
+
         try
         {
             if (File.Exists(_secretPath) && TryRead(out var existing)) return existing;
@@ -77,7 +87,7 @@ public sealed class IpHasher
         secret = [];
         try
         {
-            var bytes = Convert.FromBase64String(_protector.Unprotect(File.ReadAllText(_secretPath).Trim()));
+            var bytes = Convert.FromBase64String(_protector.Unprotect(File.ReadAllText(_secretPath!).Trim()));
             if (bytes.Length < 32) return false;
             secret = bytes;
             return true;

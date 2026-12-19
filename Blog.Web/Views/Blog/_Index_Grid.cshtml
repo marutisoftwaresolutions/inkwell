@@ -19,8 +19,8 @@
     @if ((ViewBag.Categories != null && ((IEnumerable<Blog.Core.Domain.Category>)ViewBag.Categories).Any()) || 
          (ViewBag.Tags != null && ((IEnumerable<Blog.Core.Domain.Tag>)ViewBag.Tags).Any()))
     {
-        <div class="mb-10 border rounded-xl overflow-hidden shadow-sm" style="background: var(--card); border-color: var(--border);">
-            <div class="px-5 py-4 border-b flex justify-between items-center" style="border-color: var(--border); background: var(--muted);">
+        <div class="mb-10 border rounded-xl overflow-hidden shadow-sm" style="background: var(--surface); border-color: var(--border);">
+            <div class="px-5 py-4 border-b flex justify-between items-center" style="border-color: var(--border); background: var(--surface);">
                 <h3 class="font-bold uppercase tracking-wider text-xs flex items-center gap-2">
                     <i class="bi bi-funnel"></i> Filter Box
                 </h3>
@@ -36,19 +36,19 @@
                     if (allCats.Any())
                     {
                         <div class="flex-1">
-                            <h4 class="text-xs uppercase font-bold mb-3" style="color: var(--muted-foreground);">Categories</h4>
+                            <h4 class="text-xs uppercase font-bold mb-3" style="color: var(--fg-meta);">Categories</h4>
                             <div class="flex flex-wrap gap-2">
                                 <a href="/" class="px-3 py-1 rounded text-xs font-semibold border transition-all"
-                                   style="background: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--primary)" : "var(--muted)");
-                                          color: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--primary-foreground)" : "var(--foreground)");
+                                   style="background: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--link)" : "var(--surface)");
+                                          color: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--bg)" : "var(--fg)");
                                           border-color: var(--border);">All</a>
                                 @foreach (var cat in allCats)
                                 {
                                     bool isOn = selectedCategories.Contains(cat.Slug);
                                     <a href="@GetToggleUrl("category", cat.Slug)" class="px-3 py-1 rounded text-xs font-semibold border transition-all hover:opacity-80"
-                                       style="background: @(isOn ? "var(--primary)" : "var(--background)");
-                                              color: @(isOn ? "var(--primary-foreground)" : "var(--foreground)");
-                                              border-color: @(isOn ? "var(--primary)" : "var(--border)");">
+                                       style="background: @(isOn ? "var(--link)" : "var(--bg)");
+                                              color: @(isOn ? "var(--bg)" : "var(--fg)");
+                                              border-color: @(isOn ? "var(--link)" : "var(--border)");">
                                         @cat.Name
                                     </a>
                                 }
@@ -63,14 +63,14 @@
                     if (allTags.Any())
                     {
                         <div class="flex-1">
-                            <h4 class="text-xs uppercase font-bold mb-3" style="color: var(--muted-foreground);">Tags</h4>
+                            <h4 class="text-xs uppercase font-bold mb-3" style="color: var(--fg-meta);">Tags</h4>
                             <div class="flex flex-wrap gap-2">
                                 @foreach (var tag in allTags)
                                 {
                                     bool isSelTag = selectedTags.Contains(tag.Slug);
                                     <a href="@GetToggleUrl("tags", tag.Slug)" class="px-2 py-1 rounded text-[10px] uppercase font-bold tracking-wider border transition-all hover:opacity-80"
-                                       style="background: @(isSelTag ? "var(--foreground)" : "transparent");
-                                              color: @(isSelTag ? "var(--background)" : "var(--muted-foreground)");
+                                       style="background: @(isSelTag ? "var(--fg)" : "transparent");
+                                              color: @(isSelTag ? "var(--bg)" : "var(--fg-meta)");
                                               border-color: var(--border);">
                                         #@tag.Name
                                     </a>
@@ -85,7 +85,7 @@
     @if (!string.IsNullOrEmpty(searchTerm))
     {
         <div class="mb-6 flex items-center gap-3">
-            <span style="color: var(--muted-foreground);">Search:</span>
+            <span style="color: var(--fg-meta);">Search:</span>
             <strong>"@searchTerm"</strong>
             <a href="/" class="text-xs px-3 py-1 rounded-full border" style="border-color: var(--border);">Clear ✕</a>
         </div>
@@ -94,11 +94,11 @@
     @if (!Model.Items.Any())
     {
         <div class="py-24 flex flex-col items-center gap-4 text-center">
-            <i class="bi bi-grid-3x3-gap text-6xl" style="color: var(--muted-foreground);"></i>
+            <i class="bi bi-grid-3x3-gap text-6xl" style="color: var(--fg-meta);"></i>
             <h3 class="text-2xl font-bold">No posts found</h3>
-            <p style="color: var(--muted-foreground);">Try adjusting your filters.</p>
+            <p style="color: var(--fg-meta);">Try adjusting your filters.</p>
             <a href="/" class="mt-2 px-6 py-2.5 rounded-lg font-semibold text-sm"
-               style="background: var(--primary); color: var(--primary-foreground);">Back to Home</a>
+               style="background: var(--fg); color: var(--bg);">Back to Home</a>
         </div>
     }
     else
@@ -125,7 +125,7 @@
             {
                 <a href="?page=@(Model.Page - 1)@baseQuery"
                    class="w-10 h-10 rounded-xl border flex items-center justify-center hover:opacity-80"
-                   style="background: var(--card); border-color: var(--border);">
+                   style="background: var(--surface); border-color: var(--border);">
                     <i class="bi bi-chevron-left"></i>
                 </a>
             }
@@ -135,20 +135,20 @@
                 {
                     <a href="?page=@i@baseQuery"
                        class="w-10 h-10 rounded-xl border flex items-center justify-center text-sm font-semibold hover:opacity-80 @(i == Model.Page ? "font-black shadow-md" : "")"
-                       style="background: @(i == Model.Page ? "var(--primary)" : "var(--card)");
-                              color: @(i == Model.Page ? "var(--primary-foreground)" : "var(--foreground)");
+                       style="background: @(i == Model.Page ? "var(--link)" : "var(--surface)");
+                              color: @(i == Model.Page ? "var(--bg)" : "var(--fg)");
                               border-color: var(--border);">@i</a>
                 }
                 else if (i == Model.Page - 2 || i == Model.Page + 2)
                 {
-                    <span class="w-10 h-10 flex items-center justify-center text-sm" style="color: var(--muted-foreground);">…</span>
+                    <span class="w-10 h-10 flex items-center justify-center text-sm" style="color: var(--fg-meta);">…</span>
                 }
             }
             @if (Model.Page < Model.TotalPages)
             {
                 <a href="?page=@(Model.Page + 1)@baseQuery"
                    class="w-10 h-10 rounded-xl border flex items-center justify-center hover:opacity-80"
-                   style="background: var(--card); border-color: var(--border);">
+                   style="background: var(--surface); border-color: var(--border);">
                     <i class="bi bi-chevron-right"></i>
                 </a>
             }

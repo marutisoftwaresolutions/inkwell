@@ -29,7 +29,7 @@
             }
             else
             {
-                <div class="absolute inset-0" style="background: var(--primary);"></div>
+                <div class="absolute inset-0" style="background: var(--fg);"></div>
             }
             <div class="absolute inset-0 bg-black/40"></div>
 
@@ -37,7 +37,7 @@
                 @if (heroPost.Categories.Any())
                 {
                     <span class="inline-block px-4 py-2 text-xs font-bold uppercase tracking-widest mb-5 border-s-4"
-                          style="background: var(--card); color: var(--foreground); border-color: var(--primary);">
+                          style="background: var(--surface); color: var(--fg); border-color: var(--link);">
                         @heroPost.Categories.First().Name
                     </span>
                 }
@@ -69,9 +69,9 @@
          (ViewBag.Tags != null && ((IEnumerable<Blog.Core.Domain.Tag>)ViewBag.Tags).Any()))
     {
         <div class="container xl:max-w-6xl mx-auto px-4 py-8">
-            <div class="border rounded-none shadow-sm flex flex-col gap-0" style="background: var(--card); border-color: var(--border);">
-                <div class="flex justify-between items-center p-5 border-b" style="border-color: var(--border); background: var(--muted)/30;">
-                    <h3 class="text-xs uppercase tracking-widest font-black" style="color: var(--foreground);">Filter Stories</h3>
+            <div class="border rounded-none shadow-sm flex flex-col gap-0" style="background: var(--surface); border-color: var(--border);">
+                <div class="flex justify-between items-center p-5 border-b" style="border-color: var(--border); background: var(--surface-2);">
+                    <h3 class="text-xs uppercase tracking-widest font-black" style="color: var(--fg);">Filter Stories</h3>
                     @if (selectedCategories.Any() || selectedTags.Any()) {
                         <a href="/" class="text-[10px] font-bold uppercase tracking-wider underline hover:opacity-50 text-red-500">Clear All</a>
                     }
@@ -81,15 +81,15 @@
                     @if (ViewBag.Categories != null && ((IEnumerable<Blog.Core.Domain.Category>)ViewBag.Categories).Any())
                     {
                         <div class="flex-1">
-                            <p class="text-[10px] uppercase tracking-[0.2em] font-bold mb-4" style="color: var(--muted-foreground);">Categories</p>
+                            <p class="text-[10px] uppercase tracking-[0.2em] font-bold mb-4" style="color: var(--fg-meta);">Categories</p>
                             <div class="flex flex-wrap gap-2">
                                 <a href="/" class="px-5 py-2 text-xs font-bold uppercase tracking-wider border transition-all hover:opacity-70" 
-                                   style="background: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--primary)" : "transparent"); color: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--primary-foreground)" : "var(--muted-foreground)"); border: 1px solid @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--primary)" : "var(--border)");">All</a>
+                                   style="background: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--link)" : "transparent"); color: @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--bg)" : "var(--fg-meta)"); border: 1px solid @((!selectedCategories.Any() && !selectedTags.Any()) ? "var(--link)" : "var(--border)");">All</a>
                                 @foreach (var cat in (IEnumerable<Blog.Core.Domain.Category>)ViewBag.Categories)
                                 {
                                     bool isOn = selectedCategories.Contains(cat.Slug);
                                     <a href="@GetToggleUrl("category", cat.Slug)" class="px-5 py-2 text-xs font-bold uppercase tracking-wider border transition-all hover:opacity-70"
-                                       style="background: @(isOn ? "var(--primary)" : "transparent"); color: @(isOn ? "var(--primary-foreground)" : "var(--muted-foreground)"); border: 1px solid @(isOn ? "var(--primary)" : "var(--border)");">
+                                       style="background: @(isOn ? "var(--link)" : "transparent"); color: @(isOn ? "var(--bg)" : "var(--fg-meta)"); border: 1px solid @(isOn ? "var(--link)" : "var(--border)");">
                                         @cat.Name
                                     </a>
                                 }
@@ -100,13 +100,13 @@
                     @if (ViewBag.Tags != null && ((IEnumerable<Blog.Core.Domain.Tag>)ViewBag.Tags).Any())
                     {
                         <div class="flex-1">
-                            <p class="text-[10px] uppercase tracking-[0.2em] font-bold mb-4" style="color: var(--muted-foreground);">Topics</p>
+                            <p class="text-[10px] uppercase tracking-[0.2em] font-bold mb-4" style="color: var(--fg-meta);">Topics</p>
                             <div class="flex flex-wrap gap-2">
                                 @foreach (var tag in (IEnumerable<Blog.Core.Domain.Tag>)ViewBag.Tags)
                                 {
                                     bool isOn = selectedTags.Contains(tag.Slug);
                                     <a href="@GetToggleUrl("tags", tag.Slug)" class="px-4 py-2 text-[10px] font-bold uppercase tracking-wider border transition-all hover:opacity-70"
-                                       style="background: @(isOn ? "var(--foreground)" : "transparent"); color: @(isOn ? "var(--background)" : "var(--muted-foreground)"); border: 1px solid @(isOn ? "var(--foreground)" : "var(--border)");">
+                                       style="background: @(isOn ? "var(--fg)" : "transparent"); color: @(isOn ? "var(--bg)" : "var(--fg-meta)"); border: 1px solid @(isOn ? "var(--fg)" : "var(--border)");">
                                         #@tag.Name
                                     </a>
                                 }
@@ -123,7 +123,7 @@
         @if (!string.IsNullOrEmpty(searchTerm))
         {
             <div class="mb-8 flex items-center gap-3">
-                <span style="color: var(--muted-foreground);">Results for:</span>
+                <span style="color: var(--fg-meta);">Results for:</span>
                 <span class="font-black text-2xl">"@searchTerm"</span>
                 <a href="/" class="text-xs px-3 py-1 rounded-full border hover:opacity-70" style="border-color: var(--border);">✕ Clear</a>
             </div>
@@ -133,13 +133,13 @@
         {
             <div class="py-32 flex flex-col items-center gap-4 text-center">
                 <div class="w-20 h-20 flex items-center justify-center text-4xl border-2"
-                     style="border-color: var(--border); color: var(--muted-foreground);">
+                     style="border-color: var(--border); color: var(--fg-meta);">
                     <i class="bi bi-journal-x"></i>
                 </div>
                 <h2 class="text-3xl font-black mt-4 uppercase">Nothing here yet</h2>
-                <p style="color: var(--muted-foreground);">Start writing your first story.</p>
+                <p style="color: var(--fg-meta);">Start writing your first story.</p>
                 <a href="/" class="mt-4 px-8 py-3 font-bold text-sm uppercase tracking-wider border-2 hover:bg-transparent transition-all"
-                   style="background: var(--primary); color: var(--primary-foreground); border-color: var(--primary);">Go Home</a>
+                   style="background: var(--fg); color: var(--bg); border-color: var(--link);">Go Home</a>
             </div>
         }
         else
@@ -184,19 +184,19 @@
                 @if (Model.Page > 1)
                 {
                     <a href="?page=@(Model.Page - 1)@baseQuery"
-                       class="px-6 py-3 text-sm font-bold uppercase tracking-widest border border-e-0 hover:bg-muted transition-colors"
-                       style="border-color: var(--border); color: var(--foreground);">
+                       class="px-6 py-3 text-sm font-bold uppercase tracking-widest border border-e-0 hover:opacity-70 transition-opacity"
+                       style="border-color: var(--border); color: var(--fg);">
                         Previous
                     </a>
                 }
-                <span class="px-6 py-3 text-sm font-bold border" style="background: var(--muted); border-color: var(--border); color: var(--muted-foreground);">
+                <span class="px-6 py-3 text-sm font-bold border" style="background: var(--surface); border-color: var(--border); color: var(--fg-meta);">
                     @Model.Page / @Model.TotalPages
                 </span>
                 @if (Model.Page < Model.TotalPages)
                 {
                     <a href="?page=@(Model.Page + 1)@baseQuery"
-                       class="px-6 py-3 text-sm font-bold uppercase tracking-widest border border-s-0 hover:bg-muted transition-colors"
-                       style="border-color: var(--border); color: var(--foreground);">
+                       class="px-6 py-3 text-sm font-bold uppercase tracking-widest border border-s-0 hover:opacity-70 transition-opacity"
+                       style="border-color: var(--border); color: var(--fg);">
                         Next
                     </a>
                 }

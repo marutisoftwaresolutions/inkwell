@@ -63,6 +63,22 @@ public class UsersController : Controller
             return RedirectToAction("Index");
         }
 
+        // The role must be one the site has. A free-text role used to be stored as typed: a role with no
+        // permissions behind it (a dead account) or a spelling of "Admin" the policies did not expect.
+        email = email.Trim();
+        if (!email.Contains('@') || email.Length > 256)
+        {
+            TempData["Error"] = "Enter a valid email address.";
+            return RedirectToAction("Index");
+        }
+        var inviteRole = string.IsNullOrWhiteSpace(roleName) ? null : await _roles.GetByNameAsync(roleName.Trim());
+        if (inviteRole == null)
+        {
+            TempData["Error"] = "Choose one of the roles in the list.";
+            return RedirectToAction("Index");
+        }
+        roleName = inviteRole.Name;
+
         // A blank password means "generate one for me": the admin never has to invent a
         // credential for someone else. Whatever is used is shown once on the next page.
         if (string.IsNullOrWhiteSpace(password))
@@ -75,8 +91,13 @@ public class UsersController : Controller
             return RedirectToAction("Index");
         }
 
+        // Two people can share the part before the @ (sam@a.example, sam@b.example). The author page address and
+        // the export's author login must still tell them apart, so the slug gets -2, -3 ... and a username already
+        // in use takes the slug instead of being stored twice.
         var username = email.Split('@')[0].ToLower();
-        var slug = username;
+        var slug = await _users.GenerateUniqueSlugAsync(username);
+        if ((await _users.GetAllUsersAsync()).Any(u => string.Equals(u.Username, username, StringComparison.OrdinalIgnoreCase)))
+            username = slug;
 
         var currentUserIdStr = User.FindFirstValue(System.Security.Claims.ClaimTypes.NameIdentifier);
         Guid? createdByUserId = null;
@@ -91,7 +112,7 @@ public class UsersController : Controller
             Username = username,
             DisplayName = displayName,
             Slug = slug,
-            PasswordHash = HashPassword(password),
+            PasswordHash = Blog.Core.Services.PasswordHasher.Hash(password),
             Role = roleName,
             CreatedByUserId = createdByUserId,
             IsActive = true,
@@ -103,11 +124,7 @@ public class UsersController : Controller
         {
             var id = await _users.CreateAsync(newUser);
 
-            var dbRole = await _roles.GetByNameAsync(roleName);
-            if (dbRole != null)
-            {
-                await _roles.AssignRoleToUserAsync(id, dbRole.Id);
-            }
+            await _roles.AssignRoleToUserAsync(id, inviteRole.Id);
 
             await _audit.LogAsync(AuditActions.UserInvited, "User", null, $"{displayName} ({email})",
                 newValues: $"{{\"role\":\"{roleName}\"}}");
@@ -144,6 +161,12 @@ public class UsersController : Controller
         if (role == null)
         {
             TempData["Error"] = $"Role '{roleName}' not found. Please seed RBAC first.";
+            return RedirectToAction("Index");
+        }
+        roleName = role.Name;
+        if (Blog.Core.Services.LastAdminGuard.WouldRemoveLastAdmin(user, await _users.GetAllUsersAsync(), newRole: roleName))
+        {
+            TempData["Error"] = Blog.Core.Services.LastAdminGuard.Problem;
             return RedirectToAction("Index");
         }
 
@@ -185,6 +208,11 @@ public class UsersController : Controller
 
         var user = await _users.GetByIdAsync(userId);
         if (user == null) return NotFound();
+        if (Blog.Core.Services.LastAdminGuard.WouldRemoveLastAdmin(user, await _users.GetAllUsersAsync(), newActive: !user.IsActive))
+        {
+            TempData["Error"] = Blog.Core.Services.LastAdminGuard.Problem;
+            return RedirectToAction("Index");
+        }
 
         user.IsActive = !user.IsActive;
         await _users.UpdateAsync(user);
@@ -231,6 +259,12 @@ public class UsersController : Controller
             return RedirectToAction("Index");
         }
 
+        if (Blog.Core.Services.LastAdminGuard.WouldRemoveLastAdmin(targetUser, await _users.GetAllUsersAsync(), deleting: true))
+        {
+            TempData["Error"] = Blog.Core.Services.LastAdminGuard.Problem;
+            return RedirectToAction("Index");
+        }
+
         await _users.DeleteAsync(userId);
 
         Blog.Web.Services.DeskSessionValidator.Forget(HttpContext.RequestServices.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>(), userId);
@@ -240,14 +274,4 @@ public class UsersController : Controller
         return RedirectToAction("Index");
     }
 
-    private static string HashPassword(string password)
-    {
-        using var rng = RandomNumberGenerator.Create();
-        var salt = new byte[16];
-        rng.GetBytes(salt);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(password), salt, 100_000, HashAlgorithmName.SHA256, 32);
-        
-        return $"pbkdf2${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-    }
 }

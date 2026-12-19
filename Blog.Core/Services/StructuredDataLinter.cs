@@ -148,7 +148,7 @@ public static class StructuredDataLinter
                 findings.Add(new(LintSeverity.Error, "Roundup", "The entry has no name.", n));
 
             // Content External-Link Rule: every entry links its real, verified site.
-            if (!e.HasWebsite)
+            if (string.IsNullOrWhiteSpace(e.Website))
                 findings.Add(new(LintSeverity.Error, "Roundup", $"\"{name}\" has no website. Every entry must link the vendor's real site.", n));
             else if (!IsAbsoluteHttpUrl(e.Website!))
                 findings.Add(new(LintSeverity.Error, "Roundup", $"\"{name}\" has a website that is not an absolute http(s) URL.", n));

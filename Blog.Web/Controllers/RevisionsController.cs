@@ -92,6 +92,7 @@ public class RevisionsController : Controller
             // The content being replaced becomes a revision first, so a restore is itself undoable.
             await _revisionService.RecordAsync(post, "Before restore", User);
             RevisionSnapshot.ApplyToPost(revision, post);
+            if (Blog.Web.Services.ContentTrust.Apply(User, post)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
             await _posts.UpdateAsync(post);
             await _revisionService.RecordAsync(post, $"Restored from #{revision.Number}", User);
             await _audit.LogAsync(AuditActions.PostRevisionRestored, "Post", entityId.ToString(), $"{post.Title} ← revision #{revision.Number}");
@@ -107,6 +108,7 @@ public class RevisionsController : Controller
 
             await _revisionService.RecordAsync(page, "Before restore", User);
             RevisionSnapshot.ApplyToPage(revision, page);
+            if (Blog.Web.Services.ContentTrust.Apply(User, page)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
             await _pages.UpdateAsync(page);
             await _revisionService.RecordAsync(page, $"Restored from #{revision.Number}", User);
             await _audit.LogAsync(AuditActions.PageRevisionRestored, "Page", entityId.ToString(), $"{page.Title} ← revision #{revision.Number}");

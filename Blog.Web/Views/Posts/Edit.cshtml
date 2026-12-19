@@ -1,4 +1,9 @@
 @model Blog.Core.Domain.Post
+@inject Blog.Web.Services.SiteScope SiteScope
+@{
+    // The shared categories and tags are managed by Admins and Editors on a self-hosted site (SiteScopeRules).
+    var manageTaxonomy = Blog.Core.Services.SiteScopeRules.MayManageSharedTaxonomy(SiteScope.IsCloudMode, User.IsInRole("Admin") || User.IsInRole("Editor"));
+}
 @{
     Layout = "_AdminLayout";
     ViewData["HideHeader"] = true; // the editor carries its own toolbar; the layout breadcrumb still names the page
@@ -6,6 +11,10 @@
     var formAction = $"/admin/posts/edit/{Model.Id}";
     // Editorial workflow: who may publish decides what the main button does; the server enforces it too.
     var canPublish = User.HasClaim("Permission", "posts.publish");
+    // The address may follow the title only while nobody outside the Desk can have seen it.
+    var slugFollowsTitle = Model.PublishedAt is null && Model.Status is Blog.Core.Domain.PostStatus.Draft or Blog.Core.Domain.PostStatus.NeedsChanges or Blog.Core.Domain.PostStatus.InReview;
+    // Saving a live post as a draft takes it off the site; the button says so and asks first.
+    var isLive = Model.Status is Blog.Core.Domain.PostStatus.Published or Blog.Core.Domain.PostStatus.Scheduled;
     var publishLabel = canPublish ? (Model.Status == Blog.Core.Domain.PostStatus.Published ? "Update" : "Publish") : "Submit for review";
     var modalTitle = canPublish ? "Ready to publish?" : "Submit for review?";
     var modalDesc = canPublish ? "This post becomes visible to every visitor."
@@ -39,8 +48,8 @@
                 <button type="submit" form="editorModeForm" data-editor-switch data-editor-draft-safe="@((Model.Status is Blog.Core.Domain.PostStatus.Draft or Blog.Core.Domain.PostStatus.NeedsChanges) ? "true" : "false")" class="hidden md:inline-flex px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground underline underline-offset-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring">
                     @(Model.IsMarkdown ? "Use the visual editor" : "Write in Markdown")
                 </button>
-                <button type="submit" name="submitAction" value="draft" class="desk-btn desk-btn-outline">
-                    Save Draft
+                <button type="submit" name="submitAction" value="draft" class="desk-btn desk-btn-outline" data-live="@(isLive ? "true" : "false")" data-scheduled="@(Model.Status == Blog.Core.Domain.PostStatus.Scheduled ? "true" : "false")">
+                    @(Model.Status == Blog.Core.Domain.PostStatus.Published ? "Unpublish and save as draft" : Model.Status == Blog.Core.Domain.PostStatus.Scheduled ? "Unschedule and save as draft" : "Save draft")
                 </button>
                 <button type="button" id="publishBtn" class="desk-btn desk-btn-primary">
                     @publishLabel
@@ -94,8 +103,15 @@
                     <div class="space-y-4 pt-2 pb-4">
                     <!-- Slug -->
                     <div>
-                        <label class="block text-sm font-medium mb-1">URL Slug</label>
-                        <input type="text" name="Slug" value="@Model.Slug" class="w-full px-3 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                        <label class="block text-sm font-medium mb-1" for="postSlug">URL Slug</label>
+                        <input type="text" name="Slug" id="postSlug" value="@Model.Slug" aria-describedby="postSlugHint" class="w-full px-3 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                        @if (ViewData.ModelState.TryGetValue("Slug", out var slugState) && slugState.Errors.Count > 0)
+                        {
+                            <p class="desk-error" role="alert">@slugState.Errors[0].ErrorMessage</p>
+                        }
+                        <p id="postSlugHint" class="desk-hint">@(slugFollowsTitle
+                            ? "Follows the title until you type an address of your own."
+                            : "Changing this moves the page. A redirect from the old address is added for you. Editing the title does not change it.")</p>
                     </div>
 
                     <!-- Summary -->
@@ -152,14 +168,17 @@
                                     <div class="p-2 text-xs text-muted-foreground text-center">No categories found.</div>
                                 </template>
                             </div>
-                            <div class="p-2 border-t border-border bg-muted/30">
-                                <a href="/admin/categories" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
-                                    Manage Categories
-                                    <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-                                    </div>
-                                </a>
-                            </div>
+                            @if (manageTaxonomy)
+                            {
+                                <div class="p-2 border-t border-border bg-muted/30">
+                                    <a href="/admin/categories" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
+                                        Manage Categories
+                                        <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+                                        </div>
+                                    </a>
+                                </div>
+                            }
                         </div>
                     </div>
 
@@ -210,14 +229,17 @@
                                     <div class="p-2 text-xs text-muted-foreground text-center" x-show="!search">No tags found.</div>
                                 </template>
                             </div>
-                            <div class="p-2 border-t border-border bg-muted/30">
-                                <a href="/admin/tags" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
-                                    Manage Tags
-                                    <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-                                    </div>
-                                </a>
-                            </div>
+                            @if (manageTaxonomy)
+                            {
+                                <div class="p-2 border-t border-border bg-muted/30">
+                                    <a href="/admin/tags" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
+                                        Manage Tags
+                                        <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+                                        </div>
+                                    </a>
+                                </div>
+                            }
                         </div>
                     </div>
 
@@ -650,8 +672,9 @@
             function fill(){document.getElementById('postContent').value=builder.extract();document.getElementById('postPlaintext').value=builder.extractText();}
 
             // Slug
-            document.getElementById('postTitle').addEventListener('input',function(){const s=document.querySelector('input[name="Slug"]');if(s&&!s.dataset.manual)s.value=this.value.toLowerCase().replace(/[^a-z0-9\s-]/g,'').replace(/[\s_]+/g,'-').replace(/-+/g,'-').replace(/^-+|-+$/g,'');});
-            const slugEl=document.querySelector('input[name="Slug"]');if(slugEl)slugEl.addEventListener('input',function(){this.dataset.manual='true';this.value=this.value.toLowerCase().replace(/[^a-z0-9\s-]/g,'').replace(/[\s_]+/g,'-').replace(/-+/g,'-').replace(/^-+|-+$/g,'');});
+            // The address follows the title only while the post has never been public. Once it has an address
+            // readers or search engines may know, changing the headline leaves it alone (InkwellDesk.bindSlug).
+            document.addEventListener('DOMContentLoaded',function(){InkwellDesk.bindSlug(document.querySelector('input[name="Slug"]'),{source:document.getElementById('postTitle'),follow:@(slugFollowsTitle ? "true" : "false")});});
 
             // Publish/Schedule
             // Publish / schedule / submit confirmation goes through the shared Desk dialog (focus trap, Escape, both schemes).
@@ -662,7 +685,13 @@
             if(sI){sI.addEventListener('input',upb);upb();}
             pBtn.addEventListener('click',function(){InkwellDialog.confirm({title:confirmCopy.title,body:confirmCopy.body,action:confirmCopy.action,tone:'neutral'}).then(function(ok){if(ok)window.confirmPublish();});});
             window.confirmPublish=async function(){fill();pBtn.disabled=true;pBtn.innerText='@(canPublish ? "Publishing…" : "Submitting…")';await uploadPendingImages();var f=document.getElementById('postForm');var a=f.querySelector('input[name="submitAction"]');if(a)a.value='publish';else{a=document.createElement('input');a.type='hidden';a.name='submitAction';a.value='publish';f.appendChild(a);}InkwellDesk.submit(f);};
-            document.querySelector('button[value="draft"]').addEventListener('click',async function(e){e.preventDefault();this.innerText='Saving...';this.disabled=true;fill();await uploadPendingImages();var f=document.getElementById('postForm');var a=f.querySelector('input[name="submitAction"]');if(a)a.value='draft';else{a=document.createElement('input');a.type='hidden';a.name='submitAction';a.value='draft';f.appendChild(a);}InkwellDesk.submit(f);});
+            document.querySelector('button[value="draft"]').addEventListener('click',async function(e){e.preventDefault();
+                // A live post saved as a draft leaves the site. The button used to read "Save Draft" for every post, and an
+                // author fixing a typo learned from a toast afterwards that the page was gone. Ask first, and say what happens.
+                if(this.dataset.live==='true'){var scheduled=this.dataset.scheduled==='true';var go=await InkwellDialog.confirm(scheduled
+                    ?{title:'Take this post off the schedule?',body:'It will not go live at the time you set. Your edits are saved, and you can schedule or publish it again whenever you like.',action:'Unschedule and save',cancel:'Keep it scheduled',tone:'warning'}
+                    :{title:'Take this post off the site?',body:'Its address returns "not found" for readers until you publish it again. Your edits are saved. To save changes and keep the post live, use Update instead.',action:'Unpublish and save',cancel:'Keep it live',tone:'warning'});if(!go)return;}
+                this.innerText='Saving…';this.disabled=true;fill();await uploadPendingImages();var f=document.getElementById('postForm');var a=f.querySelector('input[name="submitAction"]');if(a)a.value='draft';else{a=document.createElement('input');a.type='hidden';a.name='submitAction';a.value='draft';f.appendChild(a);}InkwellDesk.submit(f);});
         })();
         // OG/Twitter uploads
         window.previewImage=function(i,p){if(i.files&&i.files[0]){var img=document.getElementById(p);img.src=URL.createObjectURL(i.files[0]);img.classList.remove('hidden');}};

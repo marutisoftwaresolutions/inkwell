@@ -81,6 +81,9 @@ public class CrawlerVisitRepository : ICrawlerVisitRepository
         return (await conn.QueryAsync<Guid>("SELECT DISTINCT OwnerId FROM CrawlerVisits")).ToList();
     }
 
+    private const int PruneBatch = 5_000;
+    private static readonly TimeSpan PruneBudget = TimeSpan.FromMinutes(10);
+
     public async Task<int> PruneAsync(Guid ownerId, DateTime olderThanUtc)
     {
         using var conn = _ctx.CreateConnection();
@@ -88,8 +91,18 @@ public class CrawlerVisitRepository : ICrawlerVisitRepository
         await conn.ExecuteAsync(
             "DELETE FROM CrawlerVisitDaily WHERE OwnerId = @OwnerId AND [Day] < @CutoffDay",
             new { OwnerId = ownerId, CutoffDay = olderThanUtc.Date });
-        return await conn.ExecuteAsync(
-            "DELETE FROM CrawlerVisits WHERE OwnerId = @OwnerId AND VisitedAt < @Cutoff",
-            new { OwnerId = ownerId, Cutoff = olderThanUtc });
+        // In short batches within a time budget, like the page-view prune. One unbatched delete after a crawler flood
+        // could run past the command timeout every night and never catch up; what is left is taken the next night.
+        var stopAt = DateTime.UtcNow + PruneBudget;
+        var removed = 0;
+        int batch;
+        do
+        {
+            batch = await conn.ExecuteAsync(
+                "DELETE TOP (@Batch) FROM CrawlerVisits WHERE OwnerId = @OwnerId AND VisitedAt < @Cutoff",
+                new { OwnerId = ownerId, Cutoff = olderThanUtc, Batch = PruneBatch }, commandTimeout: 120);
+            removed += batch;
+        } while (batch == PruneBatch && DateTime.UtcNow < stopAt);
+        return removed;
     }
 }

@@ -94,9 +94,14 @@ public class RoundupEntry
     /// <summary>Shown in the "Verified · domain" footer and the Sources list.</summary>
     public string? Domain { get; set; }
 
-    public bool HasCta => !string.IsNullOrWhiteSpace(CtaUrl);
+    // Every view puts CtaUrl and Website in an href only behind these two checks, so they are where a script
+    // address (javascript:, data:) typed into the roundup JSON is stopped. A CTA is an on-site path ("/x", never
+    // "//host", which is another site) or an http(s) address; a website is an http(s) address.
+    public bool HasCta => !string.IsNullOrWhiteSpace(CtaUrl)
+        && ((CtaUrl.StartsWith('/') && !CtaUrl.StartsWith("//", StringComparison.Ordinal) && !CtaUrl.StartsWith("/\\", StringComparison.Ordinal))
+            || Blog.Core.Services.SafeUrl.HttpOrNull(CtaUrl) is not null);
 
-    public bool HasWebsite => !string.IsNullOrWhiteSpace(Website);
+    public bool HasWebsite => Blog.Core.Services.SafeUrl.HttpOrNull(Website) is not null;
 
     /// <summary>
     /// Set in the roundup JSON (<c>"firstParty": true</c>) when the product is made by the site's publisher.

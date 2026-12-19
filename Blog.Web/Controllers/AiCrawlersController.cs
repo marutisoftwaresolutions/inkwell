@@ -54,13 +54,16 @@ public class AiCrawlersController : Controller
         var full = CrawlerIdentifier.Known
             .Select(k => seen.TryGetValue(k.Name, out var a)
                 ? Fill(a, k)
-                : new CrawlerActivity { Crawler = k.Name, Operator = k.Operator, IsAi = k.IsAi, Purpose = k.Purpose })
+                : Fill(new CrawlerActivity { Crawler = k.Name }, k))
             .OrderByDescending(a => a.Visits)
             .ThenBy(a => a.Crawler, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         ViewBag.Days      = days;
-        ViewBag.Ai        = full.Where(a => a.IsAi).ToList();
+        ViewBag.AiGroups  = GroupByRole(full);
+        // Control tokens never send a request, so a zero row would read as an engine that ignores the site.
+        // They are named in a note instead; one only gets a row if something claimed the name.
+        ViewBag.ControlTokens = full.Where(a => a.Role == CrawlerRole.ControlToken && a.Visits == 0).ToList();
         ViewBag.Search    = full.Where(a => !a.IsAi).ToList();
         ViewBag.TopPages  = report.TopPages;
         ViewBag.Queried   = report.Queried;
@@ -117,6 +120,27 @@ public class AiCrawlersController : Controller
         a.Purpose = k.Purpose;
         a.Operator = k.Operator;
         a.IsAi = k.IsAi;
+        a.Role = k.Role;
+        a.MayIgnoreRobots = k.MayIgnoreRobots;
         return a;
+    }
+
+    /// <summary>The order the report shows AI crawlers in: what earns a citation first, training last.</summary>
+    public static readonly CrawlerRole[] AiRoleOrder =
+        [CrawlerRole.AiSearch, CrawlerRole.UserRequested, CrawlerRole.Training, CrawlerRole.Advertising];
+
+    /// <summary>
+    /// AI crawlers in one group per role, in <see cref="AiRoleOrder"/>. A control token that something did
+    /// claim is shown with training, the use it controls, because that request was not the operator's.
+    /// </summary>
+    public static IReadOnlyList<(CrawlerRole Role, IReadOnlyList<CrawlerActivity> Crawlers)> GroupByRole(IEnumerable<CrawlerActivity> all)
+    {
+        var ai = all.Where(a => a.IsAi && !(a.Role == CrawlerRole.ControlToken && a.Visits == 0)).ToList();
+        return AiRoleOrder
+            .Select(role => (role, (IReadOnlyList<CrawlerActivity>)ai
+                .Where(a => a.Role == role || (role == CrawlerRole.Training && a.Role == CrawlerRole.ControlToken))
+                .ToList()))
+            .Where(g => g.Item2.Count > 0)
+            .ToList();
     }
 }

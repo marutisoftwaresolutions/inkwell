@@ -1,6 +1,6 @@
 -- =============================================================================
 -- init.sql  —  Inkwell Complete Database Schema
--- Version : 1.1.0 (2026-11-22)
+-- Version : 1.1.1 (2026-12-13)
 -- Target  : SQL Server 2019+ / Azure SQL
 -- Usage   : Run once on a fresh database. Every block is idempotent (IF NOT
 --           EXISTS) so it is safe to re-run against an existing database.
@@ -18,7 +18,7 @@ PRINT '==========================================================';
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Users')
 BEGIN
-    CREATE TABLE Users (
+    CREATE TABLE dbo.Users (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Uuid            UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
         Username        NVARCHAR(100)    NULL,
@@ -68,7 +68,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Categories')
 BEGIN
-    CREATE TABLE Categories (
+    CREATE TABLE dbo.Categories (
         Id       UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Name     NVARCHAR(255)    NOT NULL,
         Slug     NVARCHAR(255)    NOT NULL,
@@ -91,7 +91,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Tags')
 BEGIN
-    CREATE TABLE Tags (
+    CREATE TABLE dbo.Tags (
         Id       UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Name     NVARCHAR(255)    NOT NULL,
         Slug     NVARCHAR(255)    NOT NULL,
@@ -114,7 +114,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Posts')
 BEGIN
-    CREATE TABLE Posts (
+    CREATE TABLE dbo.Posts (
         Id                   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Uuid                 UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
         Title                NVARCHAR(255)    NOT NULL,
@@ -170,7 +170,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Comments')
 BEGIN
-    CREATE TABLE Comments (
+    CREATE TABLE dbo.Comments (
         Id          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         PostId      UNIQUEIDENTIFIER NULL REFERENCES Posts(Id)    ON DELETE CASCADE,
         ParentId    UNIQUEIDENTIFIER NULL REFERENCES Comments(Id) ON DELETE NO ACTION,
@@ -194,7 +194,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Media')
 BEGIN
-    CREATE TABLE Media (
+    CREATE TABLE dbo.Media (
         Id               UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         FileName         NVARCHAR(255)    NULL,
         OriginalFileName NVARCHAR(255)    NULL,
@@ -223,7 +223,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Pages')
 BEGIN
-    CREATE TABLE Pages (
+    CREATE TABLE dbo.Pages (
         Id               UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         ParentId         UNIQUEIDENTIFIER NULL REFERENCES Pages(Id)  ON DELETE NO ACTION,
         AuthorId         UNIQUEIDENTIFIER NULL REFERENCES Users(Id)  ON DELETE SET NULL,
@@ -259,7 +259,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Settings')
 BEGIN
-    CREATE TABLE Settings (
+    CREATE TABLE dbo.Settings (
         Id          INT              IDENTITY(1,1) NOT NULL PRIMARY KEY,
         UserId      UNIQUEIDENTIFIER NULL REFERENCES Users(Id) ON DELETE CASCADE,
         JsonPayload NVARCHAR(MAX)    NOT NULL,
@@ -275,7 +275,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'CustomThemeSettings')
 BEGIN
-    CREATE TABLE CustomThemeSettings (
+    CREATE TABLE dbo.CustomThemeSettings (
         Id           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         UserId       UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
         SettingGroup NVARCHAR(100)    NOT NULL DEFAULT 'general',
@@ -296,7 +296,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Roles')
 BEGIN
-    CREATE TABLE Roles (
+    CREATE TABLE dbo.Roles (
         Id          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Uuid        UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
         Name        NVARCHAR(255)    NOT NULL,
@@ -309,7 +309,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Permissions')
 BEGIN
-    CREATE TABLE Permissions (
+    CREATE TABLE dbo.Permissions (
         Id         UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Uuid       UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
         Name       NVARCHAR(255)    NOT NULL,
@@ -323,7 +323,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PermissionsRoles')
 BEGIN
-    CREATE TABLE PermissionsRoles (
+    CREATE TABLE dbo.PermissionsRoles (
         PermissionId UNIQUEIDENTIFIER NOT NULL REFERENCES Permissions(Id) ON DELETE CASCADE,
         RoleId       UNIQUEIDENTIFIER NOT NULL REFERENCES Roles(Id)       ON DELETE CASCADE,
         CONSTRAINT PK_PermissionsRoles PRIMARY KEY (PermissionId, RoleId)
@@ -335,7 +335,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'RolesUsers')
 BEGIN
-    CREATE TABLE RolesUsers (
+    CREATE TABLE dbo.RolesUsers (
         RoleId UNIQUEIDENTIFIER NOT NULL REFERENCES Roles(Id) ON DELETE CASCADE,
         UserId UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
         CONSTRAINT PK_RolesUsers PRIMARY KEY (RoleId, UserId)
@@ -350,7 +350,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PostCategories')
 BEGIN
-    CREATE TABLE PostCategories (
+    CREATE TABLE dbo.PostCategories (
         PostId     UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id)      ON DELETE CASCADE,
         CategoryId UNIQUEIDENTIFIER NOT NULL REFERENCES Categories(Id) ON DELETE CASCADE,
         CONSTRAINT PK_PostCategories PRIMARY KEY (PostId, CategoryId)
@@ -362,7 +362,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PostTags')
 BEGIN
-    CREATE TABLE PostTags (
+    CREATE TABLE dbo.PostTags (
         PostId    UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id) ON DELETE CASCADE,
         TagId     UNIQUEIDENTIFIER NOT NULL REFERENCES Tags(Id)  ON DELETE CASCADE,
         SortOrder INT              NULL,
@@ -378,7 +378,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Series')
 BEGIN
-    CREATE TABLE Series (
+    CREATE TABLE dbo.Series (
         Id          UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Title       NVARCHAR(255)    NOT NULL,
         Slug        NVARCHAR(255)    NOT NULL,
@@ -395,7 +395,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'SeriesPosts')
 BEGIN
-    CREATE TABLE SeriesPosts (
+    CREATE TABLE dbo.SeriesPosts (
         SeriesId  UNIQUEIDENTIFIER NOT NULL REFERENCES Series(Id) ON DELETE CASCADE,
         PostId    UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id)  ON DELETE CASCADE,
         SortOrder INT              NOT NULL DEFAULT 0,
@@ -413,7 +413,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'ImportJobs')
 BEGIN
-    CREATE TABLE ImportJobs (
+    CREATE TABLE dbo.ImportJobs (
         Id            UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         OwnerId       UNIQUEIDENTIFIER NOT NULL,
         Source        NVARCHAR(20)     NOT NULL,
@@ -437,7 +437,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'ImportItems')
 BEGIN
-    CREATE TABLE ImportItems (
+    CREATE TABLE dbo.ImportItems (
         Id       BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         JobId    UNIQUEIDENTIFIER NOT NULL REFERENCES ImportJobs(Id) ON DELETE CASCADE,
         ItemType NVARCHAR(20)   NOT NULL,
@@ -461,7 +461,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Members')
 BEGIN
-    CREATE TABLE Members (
+    CREATE TABLE dbo.Members (
         Id               UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Uuid             UNIQUEIDENTIFIER NOT NULL DEFAULT NEWID(),
         Email            NVARCHAR(320)    NOT NULL,
@@ -489,7 +489,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Labels')
 BEGIN
-    CREATE TABLE Labels (
+    CREATE TABLE dbo.Labels (
         Id   UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Name NVARCHAR(200)    NOT NULL,
         Slug NVARCHAR(200)    NOT NULL,
@@ -506,7 +506,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'MemberLabels')
 BEGIN
-    CREATE TABLE MemberLabels (
+    CREATE TABLE dbo.MemberLabels (
         MemberId UNIQUEIDENTIFIER NOT NULL REFERENCES Members(Id) ON DELETE CASCADE,
         LabelId  UNIQUEIDENTIFIER NOT NULL REFERENCES Labels(Id)  ON DELETE CASCADE,
         CONSTRAINT PK_MemberLabels PRIMARY KEY (MemberId, LabelId)
@@ -521,7 +521,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Newsletters')
 BEGIN
-    CREATE TABLE Newsletters (
+    CREATE TABLE dbo.Newsletters (
         Id            UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Name          NVARCHAR(200)    NOT NULL,
         Slug          NVARCHAR(200)    NOT NULL,
@@ -544,7 +544,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'MemberNewsletters')
 BEGIN
-    CREATE TABLE MemberNewsletters (
+    CREATE TABLE dbo.MemberNewsletters (
         MemberId     UNIQUEIDENTIFIER NOT NULL REFERENCES Members(Id)     ON DELETE CASCADE,
         NewsletterId UNIQUEIDENTIFIER NOT NULL REFERENCES Newsletters(Id) ON DELETE CASCADE,
         Subscribed   BIT              NOT NULL DEFAULT 1,
@@ -560,7 +560,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Emails')
 BEGIN
-    CREATE TABLE Emails (
+    CREATE TABLE dbo.Emails (
         Id           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         PostId       UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id)       ON DELETE CASCADE,
         NewsletterId UNIQUEIDENTIFIER NOT NULL REFERENCES Newsletters(Id) ON DELETE NO ACTION,
@@ -581,7 +581,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Redirects')
 BEGIN
-    CREATE TABLE Redirects (
+    CREATE TABLE dbo.Redirects (
         Id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         [From]    NVARCHAR(850)    NOT NULL,
         [To]      NVARCHAR(2000)   NOT NULL,
@@ -599,7 +599,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Snippets')
 BEGIN
-    CREATE TABLE Snippets (
+    CREATE TABLE dbo.Snippets (
         Id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY DEFAULT NEWID(),
         Name      NVARCHAR(200)    NOT NULL,
         Lexical   NVARCHAR(MAX)    NULL,
@@ -616,7 +616,7 @@ ELSE
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PageViews')
 BEGIN
-    CREATE TABLE PageViews (
+    CREATE TABLE dbo.PageViews (
         Id        BIGINT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId   UNIQUEIDENTIFIER NOT NULL,
         Path      NVARCHAR(500)    NOT NULL,
@@ -655,7 +655,7 @@ END
 -- ─────────────────────────────────────────────────────────────────────────────
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'AuditLogs')
 BEGIN
-    CREATE TABLE AuditLogs (
+    CREATE TABLE dbo.AuditLogs (
         Id         BIGINT           IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId    UNIQUEIDENTIFIER NOT NULL,
         UserId     UNIQUEIDENTIFIER NOT NULL,
@@ -684,7 +684,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'ErrorLogs')
 BEGIN
-    CREATE TABLE ErrorLogs (
+    CREATE TABLE dbo.ErrorLogs (
         Id              BIGINT IDENTITY(1,1) PRIMARY KEY,
         Fingerprint     NVARCHAR(64)   NOT NULL,
         StatusCode      INT            NOT NULL,
@@ -695,10 +695,12 @@ BEGIN
         StackTrace      NVARCHAR(MAX)  NULL,
         UserAgent       NVARCHAR(512)  NULL,
         Referer         NVARCHAR(1024) NULL,
-        LastIpAddress   NVARCHAR(45)   NULL,
         OccurrenceCount INT            NOT NULL DEFAULT 1,
         FirstSeenAt     DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
-        LastSeenAt      DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME()
+        LastSeenAt      DATETIME2      NOT NULL DEFAULT SYSUTCDATETIME(),
+        -- Last, where an upgraded install has it (it was added after the table existed); column order
+        -- is kept the same on both kinds of install (InitSqlColumnOrderTests).
+        LastIpAddress   NVARCHAR(45)   NULL
     );
     CREATE UNIQUE INDEX UX_ErrorLogs_Fingerprint ON ErrorLogs (Fingerprint);
     CREATE INDEX        IX_ErrorLogs_LastSeenAt  ON ErrorLogs (LastSeenAt DESC);
@@ -720,7 +722,7 @@ END
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'IpFirewallRules')
 BEGIN
-    CREATE TABLE IpFirewallRules (
+    CREATE TABLE dbo.IpFirewallRules (
         Id            BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         IpAddress     NVARCHAR(45)   NOT NULL,
         Kind          NVARCHAR(10)   NOT NULL DEFAULT 'Block',
@@ -751,7 +753,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'CrawlerVisits')
 BEGIN
-    CREATE TABLE CrawlerVisits (
+    CREATE TABLE dbo.CrawlerVisits (
         Id         BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId    UNIQUEIDENTIFIER NOT NULL,
         Crawler    NVARCHAR(60)     NOT NULL,
@@ -776,7 +778,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Jobs')
 BEGIN
-    CREATE TABLE Jobs (
+    CREATE TABLE dbo.Jobs (
         Name           NVARCHAR(100)  NOT NULL PRIMARY KEY,
         LastStartedAt  DATETIME2      NULL,
         LastFinishedAt DATETIME2      NULL,
@@ -795,7 +797,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PasswordResetTokens')
 BEGIN
-    CREATE TABLE PasswordResetTokens (
+    CREATE TABLE dbo.PasswordResetTokens (
         Id        UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         UserId    UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
         TokenHash NVARCHAR(128)    NOT NULL,
@@ -818,7 +820,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'SearchPerformance')
 BEGIN
-    CREATE TABLE SearchPerformance (
+    CREATE TABLE dbo.SearchPerformance (
         Id          BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId     UNIQUEIDENTIFIER NOT NULL,
         [Date]      DATE             NOT NULL,
@@ -843,7 +845,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'Revisions')
 BEGIN
-    CREATE TABLE Revisions (
+    CREATE TABLE dbo.Revisions (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         EntityType      NVARCHAR(20)     NOT NULL,
         EntityId        UNIQUEIDENTIFIER NOT NULL,
@@ -872,7 +874,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Webhooks')
 BEGIN
-    CREATE TABLE Webhooks (
+    CREATE TABLE dbo.Webhooks (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         OwnerId         UNIQUEIDENTIFIER NOT NULL,
         Name            NVARCHAR(100)    NOT NULL,
@@ -892,7 +894,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'WebhookDeliveries')
 BEGIN
-    CREATE TABLE WebhookDeliveries (
+    CREATE TABLE dbo.WebhookDeliveries (
         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         WebhookId       UNIQUEIDENTIFIER NOT NULL
                         CONSTRAINT FK_WebhookDeliveries_Webhooks REFERENCES Webhooks(Id) ON DELETE CASCADE,
@@ -934,7 +936,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'MenuItems')
 BEGIN
-    CREATE TABLE MenuItems (
+    CREATE TABLE dbo.MenuItems (
         Id           UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         OwnerId      UNIQUEIDENTIFIER NOT NULL,
         Location     NVARCHAR(20)     NOT NULL,
@@ -960,7 +962,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'NewsletterIssues')
 BEGIN
-    CREATE TABLE NewsletterIssues (
+    CREATE TABLE dbo.NewsletterIssues (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         OwnerId         UNIQUEIDENTIFIER NOT NULL,
         Subject         NVARCHAR(200)    NOT NULL,
@@ -990,7 +992,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'NewsletterDeliveries')
 BEGIN
-    CREATE TABLE NewsletterDeliveries (
+    CREATE TABLE dbo.NewsletterDeliveries (
         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         IssueId         UNIQUEIDENTIFIER NOT NULL
                         CONSTRAINT FK_NewsletterDeliveries_Issues REFERENCES NewsletterIssues(Id) ON DELETE CASCADE,
@@ -1015,7 +1017,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'ExportPushes')
 BEGIN
-    CREATE TABLE ExportPushes (
+    CREATE TABLE dbo.ExportPushes (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Target          NVARCHAR(20)     NOT NULL,
         SiteUrl         NVARCHAR(300)    NOT NULL,
@@ -1041,7 +1043,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'ExportPushItems')
 BEGIN
-    CREATE TABLE ExportPushItems (
+    CREATE TABLE dbo.ExportPushItems (
         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         PushId          UNIQUEIDENTIFIER NOT NULL
                         CONSTRAINT FK_ExportPushItems_Pushes REFERENCES ExportPushes(Id) ON DELETE CASCADE,
@@ -1070,7 +1072,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'Forms')
 BEGIN
-    CREATE TABLE Forms (
+    CREATE TABLE dbo.Forms (
         Id              UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         OwnerId         UNIQUEIDENTIFIER NOT NULL,
         FormKey         NVARCHAR(60)     NOT NULL,
@@ -1092,7 +1094,7 @@ ELSE
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = 'FormSubmissions')
 BEGIN
-    CREATE TABLE FormSubmissions (
+    CREATE TABLE dbo.FormSubmissions (
         Id              BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         FormId          UNIQUEIDENTIFIER NOT NULL
                         CONSTRAINT FK_FormSubmissions_Forms REFERENCES Forms(Id) ON DELETE CASCADE,
@@ -1378,6 +1380,40 @@ END
 ELSE
     PRINT '  [=] IX_Comments_CreatedAt already exists — skipped.';
 
+-- Content indexes: comments by post, posts by status and date, posts by tag and by category
+-- (DBScripts/2026-12-13_add-post-and-comment-indexes.sql).
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Comments') AND name = 'IX_Comments_PostId_Status')
+BEGIN
+    CREATE INDEX IX_Comments_PostId_Status ON Comments (PostId, Status) INCLUDE (CreatedAt);
+    PRINT '  [+] IX_Comments_PostId_Status created.';
+END
+ELSE
+    PRINT '  [=] IX_Comments_PostId_Status already exists, skipped.';
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Posts') AND name = 'IX_Posts_Status_PublishedAt')
+BEGIN
+    CREATE INDEX IX_Posts_Status_PublishedAt ON Posts (Status, PublishedAt DESC) INCLUDE (AuthorId, ScheduledAt, Visibility);
+    PRINT '  [+] IX_Posts_Status_PublishedAt created.';
+END
+ELSE
+    PRINT '  [=] IX_Posts_Status_PublishedAt already exists, skipped.';
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('PostTags') AND name = 'IX_PostTags_TagId')
+BEGIN
+    CREATE INDEX IX_PostTags_TagId ON PostTags (TagId);
+    PRINT '  [+] IX_PostTags_TagId created.';
+END
+ELSE
+    PRINT '  [=] IX_PostTags_TagId already exists, skipped.';
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('PostCategories') AND name = 'IX_PostCategories_CategoryId')
+BEGIN
+    CREATE INDEX IX_PostCategories_CategoryId ON PostCategories (CategoryId);
+    PRINT '  [+] IX_PostCategories_CategoryId created.';
+END
+ELSE
+    PRINT '  [=] IX_PostCategories_CategoryId already exists, skipped.';
+
 -- Report indexes (ADR-0037; DBScripts/2026-10-22_add-covering-indexes-for-report-procedures.sql).
 -- PageViews: the date index covers every column usp_Analytics_Report reads.
 IF NOT EXISTS (
@@ -1427,7 +1463,7 @@ SET NOCOUNT ON;
 
 IF OBJECT_ID('Countries', 'U') IS NULL
 BEGIN
-    CREATE TABLE Countries (
+    CREATE TABLE dbo.Countries (
         Code            CHAR(2)        NOT NULL CONSTRAINT PK_Countries PRIMARY KEY,
         Name            NVARCHAR(100)  NOT NULL,
         LikelyLocale    NVARCHAR(20)   NULL,
@@ -1438,7 +1474,7 @@ END
 
 IF OBJECT_ID('TimeZones', 'U') IS NULL
 BEGIN
-    CREATE TABLE TimeZones (
+    CREATE TABLE dbo.TimeZones (
         Id                    NVARCHAR(64)   NOT NULL CONSTRAINT PK_TimeZones PRIMARY KEY,
         CountryCode           CHAR(2)        NULL,
         WindowsId             NVARCHAR(64)   NULL,
@@ -1453,7 +1489,7 @@ END
 
 IF OBJECT_ID('DateLocales', 'U') IS NULL
 BEGIN
-    CREATE TABLE DateLocales (
+    CREATE TABLE dbo.DateLocales (
         Code             NVARCHAR(20)   NOT NULL CONSTRAINT PK_DateLocales PRIMARY KEY,
         CountryCode      CHAR(2)        NOT NULL,
         EnglishName      NVARCHAR(150)  NOT NULL,
@@ -2765,7 +2801,7 @@ SET NOCOUNT OFF;
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'CrawlerVisitDaily')
 BEGIN
-    CREATE TABLE CrawlerVisitDaily (
+    CREATE TABLE dbo.CrawlerVisitDaily (
         Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId   UNIQUEIDENTIFIER NOT NULL,
         [Day]     DATE             NOT NULL,
@@ -2790,7 +2826,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PageViewDaily')
 BEGIN
-    CREATE TABLE PageViewDaily (
+    CREATE TABLE dbo.PageViewDaily (
         Id        BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
         OwnerId   UNIQUEIDENTIFIER NOT NULL,
         [Day]     DATE             NOT NULL,
@@ -3101,7 +3137,7 @@ PRINT '  [=] Report procedures are in place.';
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'ScheduledScripts')
 BEGIN
-    CREATE TABLE ScheduledScripts (
+    CREATE TABLE dbo.ScheduledScripts (
         Id             UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         Name           NVARCHAR(100)    NOT NULL,
         ScriptFile     NVARCHAR(260)    NOT NULL,
@@ -3131,7 +3167,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'ApiKeys')
 BEGIN
-    CREATE TABLE ApiKeys (
+    CREATE TABLE dbo.ApiKeys (
         Id         UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         UserId     UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
         Name       NVARCHAR(60)     NOT NULL,
@@ -3156,7 +3192,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'PostNotes')
 BEGIN
-    CREATE TABLE PostNotes (
+    CREATE TABLE dbo.PostNotes (
         Id             UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
         PostId         UNIQUEIDENTIFIER NOT NULL REFERENCES Posts(Id) ON DELETE CASCADE,
         UserId         UNIQUEIDENTIFIER NOT NULL,
@@ -3178,7 +3214,7 @@ ELSE
 -- =============================================================================
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'GoalCounts')
 BEGIN
-    CREATE TABLE GoalCounts (
+    CREATE TABLE dbo.GoalCounts (
         OwnerId UNIQUEIDENTIFIER NOT NULL,
         Day     DATE             NOT NULL,
         GoalKey NVARCHAR(40)     NOT NULL,
@@ -3189,6 +3225,23 @@ BEGIN
 END
 ELSE
     PRINT '  [=] GoalCounts already exists — skipped.';
+
+-- =============================================================================
+-- 47. EndedSessions  —  Desk sign-ins ended with "Sign out", so a copied sign-in
+--     cookie is refused. Pruned nightly once past the 30-day maximum session age.
+-- =============================================================================
+IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'EndedSessions')
+BEGIN
+    CREATE TABLE dbo.EndedSessions (
+        SessionId UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_EndedSessions PRIMARY KEY,
+        UserId    UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+        EndedAt   DATETIME2        NOT NULL CONSTRAINT DF_EndedSessions_EndedAt DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_EndedSessions_EndedAt ON EndedSessions (EndedAt);
+    PRINT '  [+] EndedSessions table + index created.';
+END
+ELSE
+    PRINT '  [=] EndedSessions already exists — skipped.';
 
 PRINT '';
 PRINT '==========================================================';

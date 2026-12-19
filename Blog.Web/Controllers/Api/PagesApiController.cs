@@ -99,6 +99,7 @@ public class PagesApiController : ControllerBase
             return Conflict(Error(409, "A page with that slug already exists."));
         page.PublishedAt = page.IsPublished ? DateTime.UtcNow : null;
 
+        Blog.Web.Services.ContentTrust.Apply(User, page);   // a body from anyone but an administrator is cleaned before it is stored
         page.Id = await _pages.CreateAsync(page);
         await AfterSaveAsync(page, AuditActions.PageCreated, page.IsPublished ? "Published" : "Created",
             page.IsPublished ? "Created and published through the API" : "Created through the API, unpublished");
@@ -136,6 +137,7 @@ public class PagesApiController : ControllerBase
             if (page.IsPublished && page.PublishedAt is null) page.PublishedAt = DateTime.UtcNow;
         }
 
+        Blog.Web.Services.ContentTrust.Apply(User, page);   // a body from anyone but an administrator is cleaned before it is stored
         await _pages.UpdateAsync(page);
         await AfterSaveAsync(page, AuditActions.PageUpdated, req.Publish == true ? "Published" : "Saved", "Updated through the API");
         return Ok(new { data = new { id = page.Id, page.Slug, page.IsPublished } });

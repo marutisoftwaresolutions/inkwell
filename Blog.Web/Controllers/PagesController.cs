@@ -41,7 +41,7 @@ public class PagesController : Controller
     {
         var saved = await _pages.GetByIdAsync(pageId, userId);
         if (saved is { IsPublished: true } && !string.IsNullOrEmpty(saved.Slug))
-            await _indexNow.SubmitAsync($"{Request.Scheme}://{Request.Host}/{saved.Slug}");
+            await _indexNow.SubmitAsync($"{_indexNow.SiteOrigin(HttpContext)}/{saved.Slug}");
     }
 
     [HttpGet("")]
@@ -115,6 +115,7 @@ public class PagesController : Controller
             ApplyEditorMode(page, page.EditorMode);
             if (!await ApplyCustomFieldsAsync(page, cf, null)) return View(page);
             
+            if (Blog.Web.Services.ContentTrust.Apply(User, page)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
             var id = await _pages.CreateAsync(page);
             await _audit.LogAsync(page.IsPublished ? AuditActions.PageCreated : AuditActions.PageCreated,
                 "Page", id.ToString(), page.Title);
@@ -153,6 +154,7 @@ public class PagesController : Controller
         }
 
         var copy = ContentCopy.Of(source, userId, slug);
+        if (Blog.Web.Services.ContentTrust.Apply(User, copy)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
         copy.Id = await _pages.CreateAsync(copy);
         await _audit.LogAsync(AuditActions.PageDuplicated, "Page", copy.Id.ToString(), $"{copy.Title} (from “{source.Title}”)");
         await _webhooks.PageSavedAsync(HttpContext, copy);
@@ -233,6 +235,7 @@ public class PagesController : Controller
                 return View(page);
             }
 
+            if (Blog.Web.Services.ContentTrust.Apply(User, existing)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
             await _pages.UpdateAsync(existing);
             await _audit.LogAsync(AuditActions.PageUpdated, "Page", id.ToString(), existing.Title);
             await _revisions.RecordAsync(existing, action == "publish" ? "Published" : "Saved", User);
@@ -282,6 +285,7 @@ public class PagesController : Controller
             page.Markdown = html;
         }
         ApplyEditorMode(page, target);
+        if (Blog.Web.Services.ContentTrust.Apply(User, page)) TempData["Warning"] = Blog.Web.Services.ContentTrust.Notice;
         await _pages.UpdateAsync(page);
         await _audit.LogAsync(AuditActions.PageUpdated, "Page", id.ToString(), page.Title,
             newValues: target == EditorModes.Markdown ? "Editor: switched to Markdown" : "Editor: switched to the visual editor");

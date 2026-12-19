@@ -11,6 +11,9 @@ namespace Blog.Web.Services.Import;
 /// </summary>
 public class ImageImportService
 {
+    /// <summary>Largest picture taken from an import archive; larger entries are skipped, not loaded.</summary>
+    public const long MaxArchiveImageBytes = 20 * 1024 * 1024;
+
     private readonly HttpClient _http;
     private readonly IImageProcessingService _images;
     private readonly IMediaRepository _media;
@@ -91,7 +94,11 @@ public class ImageImportService
             var mime = MimeFromExtension(Path.GetExtension(fileName));
             if (!mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return null;
 
-            using var es = entry.Open();
+            // The same 20 MB cap as a downloaded picture; an archive entry is read into memory whole.
+            // The declared size comes from whoever made the archive, so the read is counted as well and stops at the cap.
+            if (entry.Length > MaxArchiveImageBytes) return null;
+            using var es = new LimitedReadStream(entry.Open(), MaxArchiveImageBytes,
+                () => new InvalidDataException("Archive picture is larger than its declared size allows."));
             using var ms = new MemoryStream();
             await es.CopyToAsync(ms);
             ms.Position = 0;

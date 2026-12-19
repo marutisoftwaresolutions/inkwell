@@ -9,8 +9,10 @@ namespace Blog.Web.Services.Import;
 /// Parses a Ghost JSON export (<c>db[0].data.{posts,tags,posts_tags,users,posts_authors,settings}</c>).
 /// Accepts a raw <c>.json</c> or a <c>.zip</c> (the JSON entry is extracted). Post bodies use the
 /// rendered <c>html</c> when present, otherwise a best-effort Lexical/Mobiledoc → HTML conversion
-/// (rich formatting may be simplified — surfaced as a warning). Ghost <c>__GHOST_URL__</c> image
-/// references are resolved to the export's site URL so they can be downloaded and localised.
+/// (rich formatting may be simplified — surfaced as a warning). Ghost <c>__GHOST_URL__</c> placeholders
+/// are resolved to the export's site URL so images can be downloaded and localised; when the export does
+/// not record its site URL they become site-relative paths (<c>/content/images/…</c>, <c>/a-post/</c>), so
+/// the placeholder itself never reaches a published body and images still come from a ZIP's own folder.
 ///
 /// LIMITATION: images that only exist in a separate <c>content/images</c> export folder (not fetchable
 /// by URL) are not yet ingested — that (images-zip) is a follow-up. Ghost exports carry no comments.
@@ -33,8 +35,10 @@ public class GhostImporter : IContentImporter
             if (first.ValueKind == JsonValueKind.Object)
             {
                 var hasHtml = first.TryGetProperty("html", out var h) && h.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(h.GetString());
-                if (!hasHtml) manifest.Warnings.Add("Posts have no rendered HTML — body converted from Lexical/Mobiledoc (formatting may be simplified).");
+                if (!hasHtml) manifest.Warnings.Add("This export has no finished HTML for its posts, so their text is rebuilt from Ghost's editor format. Headings and paragraphs come across; lists, images, embeds and formatting such as bold or links may not. Check a few posts after importing.");
             }
+            if (string.IsNullOrWhiteSpace(ResolveSiteUrl(data)))
+                manifest.Warnings.Add("This export does not record its site address. Links between its posts become addresses on this site (for example /a-post/), and images are imported only from the ZIP's content/images folder.");
             // Posts written in Markdown (Ghost Markdown cards) can stay Markdown posts (ADR-0022).
             manifest.MarkdownPosts = posts.EnumerateArray().Count(x => x.ValueKind == JsonValueKind.Object && GhostContent.MarkdownSource(x) is not null);
         }
@@ -118,11 +122,11 @@ public class GhostImporter : IContentImporter
 
                 // Emit image records (feature + inline), deduped across the whole export.
                 foreach (var url in EnumerateImageUrls(feature, html))
-                    if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && seenImages.Add(url))
+                    if ((url.StartsWith("http", StringComparison.OrdinalIgnoreCase) || IsRelativeGhostImage(url)) && seenImages.Add(url))
                         yield return new ParsedRecord
                         {
                             Type = ImportItemType.Image, Ordinal = 3, SourceId = url,
-                            Title = Path.GetFileName(new Uri(url).LocalPath),
+                            Title = Path.GetFileName(Uri.TryCreate(url, UriKind.Absolute, out var abs) ? abs.LocalPath : url.Split('?', '#')[0]),
                             Payload = new ParsedImage { Url = url }
                         };
 
@@ -160,22 +164,37 @@ public class GhostImporter : IContentImporter
         foreach (var u in new HtmlRewriter().ExtractImageUrls(html)) yield return u;
     }
 
-    private static JsonDocument LoadDocument(string filePath)
+    /// <summary>
+    /// Largest JSON export read out of a ZIP once unpacked: the same as the largest file the upload accepts,
+    /// so a compressed upload can never cost more memory than an uncompressed one. Until 2026-12-13 the entry
+    /// was copied into memory whole with no limit; a 700 KB ZIP holding 700 MB of JSON took the process to
+    /// 2.4 GB, and the configure page repeated it on every view.
+    /// </summary>
+    public const long MaxJsonBytes = Controllers.ImportController.MaxUploadBytes;
+
+    private static JsonDocument LoadDocument(string filePath) => LoadDocument(filePath, MaxJsonBytes);
+
+    /// <summary>Opens the export; <paramref name="maxJsonBytes"/> limits a ZIP's JSON entry (a parameter so tests need no huge file).</summary>
+    public static JsonDocument LoadDocument(string filePath, long maxJsonBytes)
     {
         if (filePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             using var zip = ZipFile.OpenRead(filePath);
             var entry = zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
                         ?? throw new InvalidDataException("Zip contains no .json export.");
-            using var s = entry.Open();
-            using var ms = new MemoryStream();
-            s.CopyTo(ms);
-            ms.Position = 0;
-            return JsonDocument.Parse(ms);
+            // The declared size is checked first (cheap), but it is written by whoever made the ZIP, so the
+            // stream is also counted as it is read and stops at the limit whatever the header says.
+            if (entry.Length > maxJsonBytes) throw TooLarge(maxJsonBytes);
+            using var s = new LimitedReadStream(entry.Open(), maxJsonBytes, () => TooLarge(maxJsonBytes));
+            // Parsed straight from the archive: no second copy in a MemoryStream.
+            return JsonDocument.Parse(s);
         }
         using var fs = File.OpenRead(filePath);
         return JsonDocument.Parse(fs);
     }
+
+    private static InvalidDataException TooLarge(long maxJsonBytes) =>
+        new($"The JSON export inside this ZIP is larger than {maxJsonBytes / (1024 * 1024)} MB once unpacked, the most an import accepts.");
 
     private static bool TryGetData(JsonDocument doc, out JsonElement data)
     {
@@ -208,13 +227,19 @@ public class GhostImporter : IContentImporter
         return null;
     }
 
-    private static string? ResolveGhostUrls(string? value, string? baseUrl)
+    /// <summary>
+    /// Replaces Ghost's <c>__GHOST_URL__</c> placeholder with the export's site URL, or with nothing when the
+    /// export does not record one, which leaves a site-relative path (<c>__GHOST_URL__/x/</c> becomes <c>/x/</c>).
+    /// </summary>
+    public static string? ResolveGhostUrls(string? value, string? baseUrl)
     {
         if (string.IsNullOrEmpty(value)) return value;
-        if (!string.IsNullOrWhiteSpace(baseUrl))
-            value = value.Replace("__GHOST_URL__", baseUrl!.TrimEnd('/'));
-        return value;
+        return value.Replace("__GHOST_URL__", string.IsNullOrWhiteSpace(baseUrl) ? "" : baseUrl!.TrimEnd('/'));
     }
+
+    /// <summary>A site-relative Ghost image path, the form images take when the export has no site URL.</summary>
+    private static bool IsRelativeGhostImage(string url) =>
+        url.StartsWith("/content/images/", StringComparison.OrdinalIgnoreCase);
 
     private static string? Str(JsonElement el, string prop) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String

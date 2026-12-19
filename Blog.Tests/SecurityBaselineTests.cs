@@ -103,7 +103,7 @@ public class SecurityBaselineTests : IClassFixture<WebApplicationFactory<Program
         var program = File.ReadAllText(Path.Combine(RepoRoot(), "Blog.Web", "Program.cs"));
         var firewall = program.IndexOf("app.UseIpFirewall()", StringComparison.Ordinal);
         var headers = program.IndexOf("SecurityHeadersMiddleware", StringComparison.Ordinal);
-        var statics = program.IndexOf("app.UseStaticFiles()", StringComparison.Ordinal);
+        var statics = program.IndexOf("app.UseStaticFiles(", StringComparison.Ordinal);   // with or without options
         Assert.True(firewall > 0 && headers > firewall && headers < statics);
     }
 
@@ -120,8 +120,8 @@ public class SecurityBaselineTests : IClassFixture<WebApplicationFactory<Program
     public void The_profile_photo_is_decoded_and_re_encoded_never_stored_as_sent()
     {
         var account = File.ReadAllText(Path.Combine(RepoRoot(), "Blog.Web", "Controllers", "AccountController.cs"));
-        Assert.Contains("Image.LoadAsync(", account);
-        Assert.Contains("SaveAsWebpAsync(", account);
+        Assert.Contains("ImageEngine.DecodeAsync(input)", account);
+        Assert.Contains("PictureFormat.Webp", account);
         Assert.DoesNotContain("avatarFile.CopyToAsync(", account);
         Assert.DoesNotContain("Path.GetFileName(avatarFile.FileName)", account);
     }

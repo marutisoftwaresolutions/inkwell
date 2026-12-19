@@ -81,7 +81,7 @@ public class PostRepository : IPostRepository
             where.Add("EXISTS (SELECT 1 FROM PostCategories pc JOIN Categories c ON pc.CategoryId = c.Id WHERE pc.PostId = p.Id AND c.Slug IN @Categories)");
             p.Add("Categories", filter.Categories);
         }
-        
+
         if (filter.TagId.HasValue)
         {
             where.Add("EXISTS (SELECT 1 FROM PostTags pt WHERE pt.PostId = p.Id AND pt.TagId = @TagId)");
@@ -94,7 +94,8 @@ public class PostRepository : IPostRepository
         }
 
         var whereClause = string.Join(" AND ", where);
-        var offset = (filter.Page - 1) * filter.PageSize;
+        long offset;
+        (filter.Page, filter.PageSize, offset) = Blog.Core.Services.Paging.Normalize(filter.Page, filter.PageSize);
         p.Add("Offset", offset);
         p.Add("PageSize", filter.PageSize);
 
@@ -102,9 +103,16 @@ public class PostRepository : IPostRepository
         var totalItems = await conn.ExecuteScalarAsync<int>(countSql, p);
 
         // SQL Server paging: OFFSET / FETCH NEXT
+        var columns = filter.Columns switch
+        {
+            PostColumns.UrlsOnly => "p.Id, p.Slug, p.Title, p.Status, p.UpdatedAt, p.PublishedAt, p.CreatedAt, p.ScheduledAt, p.FeatureImage, p.OgImage",
+            PostColumns.WithoutBody => await ColumnsWithoutBodyAsync(conn) + @", u.DisplayName as AuthorName, COALESCE(u.ProfileImage, u.AvatarUrl) as AvatarUrl, u.Credentials as AuthorCredentials, u.Specialty as AuthorSpecialty,
+                   (SELECT COUNT(*) FROM Comments c WHERE c.PostId = p.Id AND c.Status = 'Approved') as CommentCount",
+            _ => @"p.*, u.DisplayName as AuthorName, COALESCE(u.ProfileImage, u.AvatarUrl) as AvatarUrl, u.Credentials as AuthorCredentials, u.Specialty as AuthorSpecialty,
+                   (SELECT COUNT(*) FROM Comments c WHERE c.PostId = p.Id AND c.Status = 'Approved') as CommentCount",
+        };
         var sql = $@"
-            SELECT p.*, u.DisplayName as AuthorName, COALESCE(u.ProfileImage, u.AvatarUrl) as AvatarUrl, u.Credentials as AuthorCredentials, u.Specialty as AuthorSpecialty,
-                   (SELECT COUNT(*) FROM Comments c WHERE c.PostId = p.Id AND c.Status = 'Approved') as CommentCount
+            SELECT {columns}
             FROM Posts p
             LEFT JOIN Users u ON u.Id = p.AuthorId
             WHERE {whereClause}
@@ -113,7 +121,7 @@ public class PostRepository : IPostRepository
 
         var posts = (await conn.QueryAsync<Post>(sql, p)).ToList();
 
-        if (posts.Any())
+        if (posts.Any() && filter.Columns != PostColumns.UrlsOnly)
         {
             var postIds = posts.Select(post => post.Id).ToList();
 
@@ -206,7 +214,7 @@ public class PostRepository : IPostRepository
     public async Task<Post?> GetByIdAsync(Guid id, Guid? authorId = null)
     {
         using var conn = _ctx.CreateConnection();
-        
+
         var sql = @"
             SELECT p.*, u.DisplayName as AuthorName, COALESCE(u.ProfileImage, u.AvatarUrl) as AvatarUrl, u.Credentials as AuthorCredentials, u.Specialty as AuthorSpecialty
             FROM Posts p
@@ -325,7 +333,7 @@ public class PostRepository : IPostRepository
             var ownsPost = await conn.ExecuteScalarAsync<int>("SELECT COUNT(1) FROM Posts WHERE Id = @Id AND AuthorId = @AuthorId", new { Id = id, AuthorId = authorId.Value });
             if (ownsPost == 0) return;
         }
-        
+
         await conn.ExecuteAsync("DELETE FROM PostCategories WHERE PostId = @Id", new { Id = id });
         await conn.ExecuteAsync("DELETE FROM PostTags WHERE PostId = @Id", new { Id = id });
         await conn.ExecuteAsync("DELETE FROM Comments WHERE PostId = @Id", new { Id = id });
@@ -369,12 +377,27 @@ public class PostRepository : IPostRepository
         await conn.ExecuteAsync("UPDATE Posts SET NewsletterDraftedAt = NULL WHERE Id = @postId", new { postId });
     }
 
+    // The Posts columns other than the article itself, read from the database once per process: a column added by a
+    // later release is included without anyone having to remember this list. The schema is upgraded before the site
+    // serves its first page, so the list cannot be read too early.
+    private static readonly string[] BodyColumns = ["Html", "Markdown"];
+    private static string? _columnsWithoutBody;
+
+    private static async Task<string> ColumnsWithoutBodyAsync(System.Data.IDbConnection conn)
+    {
+        if (_columnsWithoutBody is { } known) return known;
+        var names = await conn.QueryAsync<string>(
+            "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID('dbo.Posts') ORDER BY column_id");
+        var list = string.Join(", ", names.Where(n => !BodyColumns.Contains(n, StringComparer.OrdinalIgnoreCase)).Select(n => "p.[" + n.Replace("]", "]]") + "]"));
+        return _columnsWithoutBody = list.Length > 0 ? list : "p.*";
+    }
+
     public async Task<int> GetTotalCountAsync(PostStatus? status = null, Guid? authorId = null)
     {
         using var conn = _ctx.CreateConnection();
         var sql = "SELECT COUNT(*) FROM Posts WHERE 1=1";
         if (!status.HasValue) sql += " AND Status <> 'Trashed'";
-        if (status.HasValue) 
+        if (status.HasValue)
         {
             if (status.Value == PostStatus.Published)
                 sql += " AND (Status = 'Published' OR (Status = 'Scheduled' AND ScheduledAt <= SYSUTCDATETIME()))";
@@ -383,21 +406,26 @@ public class PostRepository : IPostRepository
         }
         else
         {
-            sql += " AND Status != 'Trash'";
+            sql += " AND Status <> 'Trashed'";
         }
-        
+
         if (authorId.HasValue) sql += " AND AuthorId = @AuthorId";
-        
+
         return await conn.ExecuteScalarAsync<int>(sql, new { Status = status?.ToString(), AuthorId = authorId });
     }
 
-    public async Task<int> GetViewsTodayAsync(Guid? authorId = null)
+    public async Task<List<Post>> GetMostReadAsync(int count, Guid? authorId = null)
     {
         using var conn = _ctx.CreateConnection();
-        var sql = "SELECT COALESCE(SUM(ViewCount), 0) FROM Posts WHERE CAST(UpdatedAt AS DATE) = CAST(SYSUTCDATETIME() AS DATE)";
-        if (authorId.HasValue) sql += " AND AuthorId = @AuthorId";
-        
-        return await conn.ExecuteScalarAsync<int>(sql, new { AuthorId = authorId });
+        // The same "is it public right now" test every reader list uses (GetPostsAsync), with only the columns a
+        // short list shows: a sidebar of four titles has no use for four article bodies.
+        var sql = @"
+            SELECT TOP(@Count) p.Id, p.Title, p.Slug, p.FeatureImage, p.PublishedAt, p.UpdatedAt, p.CreatedAt, p.ViewCount, p.AuthorId, p.Status, p.Visibility
+            FROM Posts p
+            WHERE (p.Status = 'Published' AND p.PublishedAt <= SYSUTCDATETIME() OR (p.Status = 'Scheduled' AND p.ScheduledAt <= SYSUTCDATETIME()))
+              AND " + Blog.Core.Services.PostVisibility.ListedSql("p") + (authorId.HasValue ? " AND p.AuthorId = @AuthorId" : "") + @"
+            ORDER BY p.ViewCount DESC, COALESCE(p.PublishedAt, p.CreatedAt) DESC";
+        return (await conn.QueryAsync<Post>(sql, new { Count = Math.Clamp(count, 1, 50), AuthorId = authorId })).ToList();
     }
 
     public async Task<List<Post>> GetRecentPostsAsync(int count = 5, Guid? authorId = null)
@@ -407,11 +435,11 @@ public class PostRepository : IPostRepository
             SELECT TOP(@Count) p.*, u.DisplayName as AuthorName
             FROM Posts p
             LEFT JOIN Users u ON u.Id = p.AuthorId
-            WHERE p.Status != 'Trash'";
-            
+            WHERE p.Status <> 'Trashed'";
+
         if (authorId.HasValue)
             sql += " AND p.AuthorId = @AuthorId";
-            
+
         sql += " ORDER BY p.CreatedAt DESC";
 
         var posts = (await conn.QueryAsync<Post>(sql, new { Count = count, AuthorId = authorId })).ToList();
@@ -497,7 +525,10 @@ public class PostRepository : IPostRepository
         await conn.ExecuteAsync("DELETE FROM PostCategories WHERE PostId = @PostId", new { PostId = postId });
         foreach (var catId in categoryIds)
             await conn.ExecuteAsync(
-                "IF NOT EXISTS (SELECT 1 FROM PostCategories WHERE PostId=@PostId AND CategoryId=@CategoryId) INSERT INTO PostCategories (PostId, CategoryId) VALUES (@PostId, @CategoryId)",
+                // Only a category that exists: an unknown id is skipped instead of failing on the foreign key half way through.
+                @"INSERT INTO PostCategories (PostId, CategoryId)
+                  SELECT @PostId, c.Id FROM Categories c
+                   WHERE c.Id = @CategoryId AND NOT EXISTS (SELECT 1 FROM PostCategories WHERE PostId = @PostId AND CategoryId = @CategoryId)",
                 new { PostId = postId, CategoryId = catId });
     }
 

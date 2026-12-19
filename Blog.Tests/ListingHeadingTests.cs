@@ -125,3 +125,112 @@ public class ListingHeadingRenderTests : IClassFixture<WebApplicationFactory<Pro
         }
     }
 }
+
+/// <summary>
+/// One h1 on the home, search, category and tag pages in every one of the layouts the theme screen
+/// offers, on rendered pages. The render test above only sees the layout the connected site happens to
+/// use, so nineteen layouts were covered by a source scan alone. This builds a scratch site from
+/// init.sql and the sample content, switches it through each layout the way the theme screen does, and
+/// counts. Skips without a database or the right to create one.
+/// </summary>
+public class ListingHeadingEveryLayoutTests
+{
+    private const string ScratchDb = "blog_layouttest";
+    private readonly ITestOutputHelper _out;
+    public ListingHeadingEveryLayoutTests(ITestOutputHelper output) => _out = output;
+
+    internal static IReadOnlyList<string> Layouts()
+    {
+        var controller = File.ReadAllText(Path.Combine(ListingHeadingSourceTests.RepoRoot(), "Blog.Web", "Controllers", "ThemeSettingsController.cs"));
+        var start = controller.IndexOf("var validLayouts = new[] {", StringComparison.Ordinal);
+        var list = controller[start..controller.IndexOf("};", start, StringComparison.Ordinal)];
+        return Regex.Matches(list, "\"([A-Za-z]+)\"").Select(m => m.Groups[1].Value).ToList();
+    }
+
+    [Fact]
+    public async Task Home_search_category_and_tag_pages_have_one_h1_in_every_layout()
+    {
+        var layouts = Layouts();
+        Assert.Equal(20, layouts.Count);
+
+        using var probe = new WebApplicationFactory<Program>();
+        if (!TestDatabase.Available(probe)) { _out.WriteLine("Database unavailable; skipping."); return; }
+        var cs = probe.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>()["ConnectionStrings:DefaultConnection"]!;
+        var master = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(cs) { InitialCatalog = "master" }.ConnectionString;
+        var scratch = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(cs) { InitialCatalog = ScratchDb }.ConnectionString;
+
+        async Task RunAsync(string connectionString, string sql)
+        {
+            await using var c = new Microsoft.Data.SqlClient.SqlConnection(connectionString);
+            await c.OpenAsync();
+            foreach (var batch in Blog.Core.Services.SqlBatchSplitter.Split(sql))
+            {
+                await using var cmd = new Microsoft.Data.SqlClient.SqlCommand(batch, c) { CommandTimeout = 300 };
+                await cmd.ExecuteNonQueryAsync();
+            }
+        }
+        async Task DropAsync()
+        {
+            Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
+            await RunAsync(master, $"IF DB_ID('{ScratchDb}') IS NOT NULL BEGIN ALTER DATABASE [{ScratchDb}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{ScratchDb}]; END");
+        }
+
+        try { await DropAsync(); await RunAsync(master, $"CREATE DATABASE [{ScratchDb}]"); }
+        catch (Microsoft.Data.SqlClient.SqlException ex) { _out.WriteLine("This login cannot create a scratch database; skipping. " + ex.Message); return; }
+
+        WebApplicationFactory<Program>? site = null;
+        try
+        {
+            var root = ListingHeadingSourceTests.RepoRoot();
+            await RunAsync(scratch, await File.ReadAllTextAsync(Path.Combine(root, "DBScripts", "init.sql")));
+            await RunAsync(scratch, await File.ReadAllTextAsync(Path.Combine(root, "Blog.Tests", "Fixtures", "ci-seed.sql")));
+
+            site = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseSetting("ConnectionStrings:DefaultConnection", scratch));
+            using var scope = site.Services.CreateScope();
+            var ownerId = (await scope.ServiceProvider.GetRequiredService<IUserRepository>().GetFirstAdminAsync())!.Id;
+            var theme = scope.ServiceProvider.GetRequiredService<ICustomThemeSettingRepository>();
+            var client = site.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+            var paths = new[] { "/", "/search?q=software", "/category/practice-management-software", "/tag/optical-pos" };
+            var failures = new List<string>();
+            foreach (var layout in layouts)
+            {
+                // The keys the theme screen's "apply layout" action writes. Navbar and footer stay on Neutral,
+                // which exists for every layout; the heading comes from the listing view, not from them.
+                await theme.SaveAllAsync(ownerId, new[] { "layout-index", "layout-postcard", "layout-post", "layout-page", "blog-layout" }
+                    .Select(key => new Blog.Core.Domain.CustomThemeSetting { SettingGroup = "layout", SettingType = "select", SettingKey = key, SettingValue = layout }).ToList());
+
+                foreach (var path in paths)
+                {
+                    var response = await client.GetAsync(path);
+                    var html = await response.Content.ReadAsStringAsync();
+                    if (!response.IsSuccessStatusCode) { failures.Add($"{layout} {path}: HTTP {(int)response.StatusCode}"); continue; }
+                    if (path == "/") Assert.Contains("_Index_" + layout, MarkerFor(layout, html));
+                    var count = Regex.Matches(html, @"<h1[\s>]").Count;
+                    if (count != 1) failures.Add($"{layout} {path}: {count} h1 element(s)");
+                }
+            }
+            _out.WriteLine($"{layouts.Count} layouts x {paths.Length} pages checked.");
+            Assert.True(failures.Count == 0, "Listing pages without exactly one h1:\n" + string.Join("\n", failures));
+        }
+        finally
+        {
+            site?.Dispose();
+            await DropAsync();
+        }
+    }
+
+    // Proof that the layout under test is the one that rendered, so a silent fall-back to Neutral cannot
+    // pass for twenty layouts: two different layouts must not produce the same home page.
+    private static readonly Dictionary<string, string> Seen = new();
+    private static string MarkerFor(string layout, string html)
+    {
+        var body = Regex.Replace(html, @"\s+", " ");
+        lock (Seen)
+        {
+            Assert.False(Seen.Values.Contains(body), $"{layout} rendered the same home page as another layout; the layout did not switch.");
+            Seen[layout] = body;
+        }
+        return "_Index_" + layout;
+    }
+}

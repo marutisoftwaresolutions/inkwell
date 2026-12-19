@@ -5,6 +5,7 @@ using Blog.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Caching.Memory;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -109,7 +110,7 @@ public class AccountController : Controller
         }
 
         var user = await _users.GetByEmailAsync(email);
-        if (user == null || !VerifyPassword(password, user.PasswordHash))
+        if (!PasswordHasher.VerifyOrSpendEqualTime(password, user is null ? null : user.PasswordHash ?? ""))
         {
             if (!exempt) throttle.RecordFailure(email, DateTime.UtcNow);
             await _audit.LogAsync(AuditActions.AuthLoginFailed, "Auth", null, email);
@@ -120,8 +121,6 @@ public class AccountController : Controller
             return View();
         }
 
-        throttle.Clear(email);
-
         if (!user.IsActive)
         {
             await _audit.LogAsync(AuditActions.AuthLoginFailed, "Auth", user.Id.ToString(), email);
@@ -129,6 +128,9 @@ public class AccountController : Controller
             ViewBag.Error = "This account is disabled. Ask an administrator to re-enable it.";
             return View();
         }
+
+        // A hash written in the older format is replaced now, while the plain password is in hand.
+        await _auth.UpgradeHashAsync(user, password);
 
         // Second factor (ADR-0021): a user who has turned it on proves it before any sign-in cookie exists.
         // Until then they hold only a five-minute ticket, so a stolen password alone reaches nothing.
@@ -140,6 +142,9 @@ public class AccountController : Controller
             return Redirect("/account/two-factor");
         }
 
+        // Only now is the sign-in complete. With a second factor the count is cleared when the code is right
+        // (TwoFactorController), so a stolen password cannot be used to wipe it and guess codes for ever.
+        throttle.Clear(email);
         await SignInUser(user);
         await _audit.LogAsync(AuditActions.AuthLoggedIn, "Auth",
             user.Id.ToString(), user.DisplayName ?? user.Email,
@@ -222,7 +227,7 @@ public class AccountController : Controller
             Username = email.Split('@')[0], // Simple default
             DisplayName = name,
             Role = isFirstUser ? "Admin" : "Member",
-            PasswordHash = HashPassword(password),
+            PasswordHash = PasswordHasher.Hash(password),
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -281,6 +286,21 @@ public class AccountController : Controller
     public async Task<IActionResult> Logout()
     {
         await _audit.LogAsync(AuditActions.AuthLoggedOut, "Auth");
+        // End this sign-in on the server too, so a copy of the cookie stops working (DeskSessionRules). If the record
+        // cannot be written the person is still signed out here; the copy then lasts until its normal expiry.
+        if (DeskSessionRules.SessionId(User.FindFirstValue(DeskSessionRules.SessionIdClaim)) is { } sessionId
+            && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var signedOutUserId))
+        {
+            try
+            {
+                await HttpContext.RequestServices.GetRequiredService<IEndedSessionRepository>().EndAsync(sessionId, signedOutUserId, DateTime.UtcNow);
+                DeskSessionValidator.MarkEnded(HttpContext.RequestServices.GetRequiredService<IMemoryCache>(), sessionId);
+            }
+            catch (Exception ex)
+            {
+                HttpContext.RequestServices.GetRequiredService<ILogger<AccountController>>().LogWarning(ex, "Could not record the ended session {SessionId}", sessionId);
+            }
+        }
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Login");
     }
@@ -297,7 +317,7 @@ public class AccountController : Controller
     {
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Dashboard");
-        if (!_email.IsConfigured)
+        if (!_email.IsConfigured || Blog.Web.Services.SiteOrigin.For(HttpContext) is null)
             ViewBag.EmailUnavailable = true;
         return View();
     }
@@ -306,7 +326,11 @@ public class AccountController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ForgotPassword(string email)
     {
-        if (!_email.IsConfigured)
+        // The link is built on an address the site has been told is its own, never on the Host header of
+        // this request, which the sender chooses: a forged one would mail a real token on someone else's
+        // domain. With no such address there is no safe link to send, and the page says reset is unavailable.
+        var linkBase = Blog.Web.Services.SiteOrigin.For(HttpContext);
+        if (!_email.IsConfigured || linkBase is null)
         {
             ViewBag.EmailUnavailable = true;
             return View();
@@ -335,25 +359,26 @@ public class AccountController : Controller
                             RequestIp = _firewall.ResolveClientIp(HttpContext)
                         });
 
-                        // Behind a TLS-terminating proxy Request.Scheme is http and Request.Host may be the
-                        // internal name, so the configured canonical host wins outside Development — the same
-                        // condition the canonical-host redirect in Program.cs applies.
-                        var canonicalHost = _env.IsDevelopment() ? null : _config["CanonicalHost"];
-                        var linkBase = Blog.Core.Services.PasswordResetTokens.ResolveLinkBase(canonicalHost, Request.Scheme, Request.Host.Value ?? string.Empty);
                         var link = $"{linkBase}/account/reset-password?token={Uri.EscapeDataString(raw)}";
                         var siteName = (await _settings.GetSettingsAsync(await ResolveSettingsOwnerAsync())).SiteName;
                         if (string.IsNullOrWhiteSpace(siteName))
-                            siteName = Uri.TryCreate(linkBase, UriKind.Absolute, out var origin) ? origin.Host : Request.Host.Value;
+                            siteName = Uri.TryCreate(linkBase, UriKind.Absolute, out var origin) ? origin.Host : "this site";
                         Func<string?, string?> enc = s => System.Net.WebUtility.HtmlEncode(s);
+                        // The link goes to the address stored on the account, never to the one typed into the
+                        // form. The lookup compares under the database collation, which treats some different
+                        // strings as equal ("straße" and "strasse", full-width and plain letters), so a typed
+                        // look-alike can find a real account; mailing the typed text would hand that account's
+                        // link to whoever owns the look-alike mailbox.
+                        var to = user.Email;
                         var body =
-                            $"<p>Someone asked to reset the password for <b>{enc(email)}</b> on {enc(siteName)}.</p>" +
+                            $"<p>Someone asked to reset the password for <b>{enc(to)}</b> on {enc(siteName)}.</p>" +
                             $"<p><a href=\"{enc(link)}\">Choose a new password</a></p>" +
                             $"<p style='color:#666;font-size:12px'>The link works once and expires in {Blog.Core.Services.PasswordResetTokens.Lifetime.TotalMinutes:0} minutes. " +
                             "If you did not ask for this, ignore this email — your password has not changed.</p>";
-                        await _email.SendAsync(email, user.DisplayName ?? email, $"Reset your {siteName} password", body);
+                        await _email.SendAsync(to, user.DisplayName ?? to, $"Reset your {siteName} password", body);
 
                         // Audited only for a real account — logging unknown addresses would leak them into the trail.
-                        await _audit.LogAsync(AuditActions.AuthPasswordResetRequested, "Auth", user.Id.ToString(), email);
+                        await _audit.LogAsync(AuditActions.AuthPasswordResetRequested, "Auth", user.Id.ToString(), to);
                     }
                     else
                     {
@@ -463,7 +488,7 @@ public class AccountController : Controller
     [HttpPost("profile")]
     [Microsoft.AspNetCore.Authorization.Authorize]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Profile(string displayName, string email, string? bio, string? avatarUrl, IFormFile? avatarFile, bool removeAvatar, string? website, string? newPassword, string? credentials, string? specialty, string? licenseNumber, string? slug)
+    public async Task<IActionResult> Profile(string displayName, string email, string? bio, string? avatarUrl, IFormFile? avatarFile, bool removeAvatar, string? website, string? newPassword, string? credentials, string? specialty, string? licenseNumber, string? slug, string? currentPassword = null)
     {
         var idString = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (idString == null || !Guid.TryParse(idString, out var id)) return RedirectToAction("Login");
@@ -480,6 +505,29 @@ public class AccountController : Controller
         if (!IsValidEmail(email))
         {
             ViewBag.Error = "Enter a valid email address.";
+            return View(user);
+        }
+
+        if (!Blog.Core.Services.SafeUrl.IsEmptyOrHttp(website))
+        {
+            ViewBag.Error = "Website: " + Blog.Core.Services.SafeUrl.Problem;
+            return View(user);
+        }
+        website = Blog.Core.Services.SafeUrl.HttpOrNull(website);
+
+        // The two things that hand an account to someone else, a new sign-in address and a new password, need
+        // the current password. Being signed in is not enough: a borrowed browser, or a script running in this
+        // session, could otherwise change both and keep the account for good.
+        email = email.Trim();
+        var previousEmail = user.Email;
+        var emailChanges = !string.Equals(email, user.Email, StringComparison.OrdinalIgnoreCase);
+        var passwordChanges = !string.IsNullOrWhiteSpace(newPassword);
+        if ((emailChanges || passwordChanges) && (string.IsNullOrEmpty(currentPassword) || !PasswordHasher.Verify(currentPassword, user.PasswordHash)))
+        {
+            if (!string.IsNullOrEmpty(currentPassword)) await _firewall.RegisterFailedLoginAsync(HttpContext);
+            ViewBag.Error = string.IsNullOrEmpty(currentPassword)
+                ? "Enter your current password to change your email address or password."
+                : "That is not your current password. Nothing was changed.";
             return View(user);
         }
 
@@ -520,18 +568,19 @@ public class AccountController : Controller
             var uniqueFileName = Guid.NewGuid().ToString("N") + ".webp";
             try
             {
+                // Decoding refuses a picture over the 40-megapixel limit from its header, so a small file that
+                // declares a huge picture cannot exhaust memory here (this path had no size check before).
                 await using var input = avatarFile.OpenReadStream();
-                using var image = await SixLabors.ImageSharp.Image.LoadAsync(input);
-                if (image.Width > 512 || image.Height > 512)
-                    SixLabors.ImageSharp.Processing.ProcessingExtensions.Mutate(image, x =>
-                        SixLabors.ImageSharp.Processing.ResizeExtensions.Resize(x, new SixLabors.ImageSharp.Processing.ResizeOptions
-                        {
-                            Mode = SixLabors.ImageSharp.Processing.ResizeMode.Max,
-                            Size = new SixLabors.ImageSharp.Size(512, 512),
-                        }));
-                await SixLabors.ImageSharp.ImageExtensions.SaveAsWebpAsync(image, Path.Combine(uploadsFolder, uniqueFileName));
+                using var image = await Blog.Web.Services.Imaging.ImageEngine.DecodeAsync(input);
+                Blog.Web.Services.Imaging.ImageEngine.ResizeToFit(image, 512, 512);
+                await Blog.Web.Services.Imaging.ImageEngine.SaveAsync(image, Path.Combine(uploadsFolder, uniqueFileName), Blog.Web.Services.Imaging.PictureFormat.Webp, 85);
             }
-            catch (Exception ex) when (ex is SixLabors.ImageSharp.UnknownImageFormatException or SixLabors.ImageSharp.InvalidImageContentException or NotSupportedException)
+            catch (Blog.Web.Services.ImageTooLargeException)
+            {
+                ViewBag.Error = "That photo is too large to process. Use a picture under 40 megapixels.";
+                return View(user);
+            }
+            catch (Blog.Web.Services.Imaging.PictureDecodeException)
             {
                 ViewBag.Error = "That file is not a picture Inkwell can read. Upload a JPEG, PNG, GIF or WebP image.";
                 return View(user);
@@ -559,18 +608,32 @@ public class AccountController : Controller
                 ViewBag.Error = "New password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, and one number.";
                 return View(user);
             }
-            user.PasswordHash = HashPassword(newPassword);
+            user.PasswordHash = PasswordHasher.Hash(newPassword);
         }
 
         await _users.UpdateAsync(user);
 
         // A new password ends every other sign-in made with the old one; this session is renewed just below.
-        if (!string.IsNullOrWhiteSpace(newPassword)) await EndOtherSessionsAsync(user.Id);
+        // It also revokes the account's API keys, as a password reset does: whoever knew the old password could
+        // have made one, and a key outlives the password it was created under.
+        var keysRevoked = 0;
+        if (passwordChanges)
+        {
+            await EndOtherSessionsAsync(user.Id);
+            keysRevoked = await HttpContext.RequestServices.GetRequiredService<Blog.Core.Interfaces.IApiKeyRepository>().RevokeAllForUserAsync(user.Id, DateTime.UtcNow);
+            await _audit.LogAsync(AuditActions.AuthPasswordChanged, "Auth", user.Id.ToString(), user.Email,
+                newValues: keysRevoked > 0 ? $"{keysRevoked} API key(s) revoked" : null);
+        }
+        await _audit.LogAsync(AuditActions.UserProfileUpdated, "User", user.Id.ToString(), user.DisplayName ?? user.Email,
+            oldValues: emailChanges ? System.Text.Json.JsonSerializer.Serialize(new { email = previousEmail }) : null,
+            newValues: emailChanges ? System.Text.Json.JsonSerializer.Serialize(new { email = user.Email }) : null);
 
         // Refresh cookie claims if name/email changed
         await SignInUser(user);
 
-        TempData["Success"] = "Profile updated successfully.";
+        TempData["Success"] = !passwordChanges ? "Profile saved."
+            : keysRevoked > 0 ? $"Profile saved and password changed. You are signed out everywhere else and your {keysRevoked} API key{(keysRevoked == 1 ? " was" : "s were")} revoked."
+            : "Profile saved and password changed. You are signed out everywhere else.";
         return RedirectToAction("Profile");
     }
 
@@ -627,33 +690,6 @@ public class AccountController : Controller
 
     private Task SignInUser(User user) =>
         HttpContext.RequestServices.GetRequiredService<UserSignInService>().SignInAsync(HttpContext, user);
-
-    private static string HashPassword(string password)
-    {
-        // PBKDF2 with SHA256
-        using var rng = RandomNumberGenerator.Create();
-        var salt = new byte[16];
-        rng.GetBytes(salt);
-        var hash = Rfc2898DeriveBytes.Pbkdf2(
-            Encoding.UTF8.GetBytes(password), salt, 100_000, HashAlgorithmName.SHA256, 32);
-        
-        return $"pbkdf2${Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}";
-    }
-
-    private static bool VerifyPassword(string password, string savedHash)
-    {
-        try
-        {
-            var parts = savedHash.Split('$');
-            if (parts.Length != 3 || parts[0] != "pbkdf2") return false;
-            var salt = Convert.FromBase64String(parts[1]);
-            var stored = Convert.FromBase64String(parts[2]);
-            var computed = Rfc2898DeriveBytes.Pbkdf2(
-                Encoding.UTF8.GetBytes(password), salt, 100_000, HashAlgorithmName.SHA256, 32);
-            return CryptographicOperations.FixedTimeEquals(computed, stored);
-        }
-        catch { return false; }
-    }
 
     private static bool IsValidEmail(string email)
     {

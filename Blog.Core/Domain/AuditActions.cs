@@ -72,6 +72,8 @@ public static class AuditActions
     public const string AuthPasswordResetRequested = "Auth.PasswordResetRequested";
     /// <summary>A password was changed through a reset link.</summary>
     public const string AuthPasswordReset = "Auth.PasswordReset";
+    /// <summary>A signed-in user changed their own password on the Profile page, after giving the current one.</summary>
+    public const string AuthPasswordChanged = "Auth.PasswordChanged";
 
     // Settings
     public const string SettingsUpdated = "Settings.Updated";
@@ -123,6 +125,8 @@ public static class AuditActions
     public const string ImportStarted   = "Import.Started";
     public const string ImportCompleted = "Import.Completed";
     public const string ImportCancelled = "Import.Cancelled";
+    public const string ImportUndone    = "Import.Undone";    // the content an import created was removed
+    public const string ImportDeleted   = "Import.Deleted";   // the import record (and its uploaded file) was removed; content kept
 
     // Security / IP firewall
     public const string SecurityIpBlocked       = "Security.IpBlocked";

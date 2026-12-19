@@ -9,10 +9,6 @@ public interface ISettingRepository
     Task DismissOnboardingAsync(Guid userId);
     Task CompleteOnboardingTaskAsync(Guid userId, string taskId);
     
-    // Legacy signatures marking for removal
-    Task<string?> GetAsync(string key);
-    Task<Dictionary<string, string>> GetGroupAsync(string group);
-    Task SetAsync(string key, string? value, string group = "general");
-    Task SetManyAsync(Dictionary<string, string?> settings, string group = "general");
+    // True once the first-run wizard has stored its marker; read by the setup guard and first-run redirect.
     Task<bool> IsInstalledAsync();
 }

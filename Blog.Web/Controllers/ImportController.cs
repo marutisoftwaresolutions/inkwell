@@ -17,6 +17,9 @@ public class ImportController : Controller
 {
     private const int BatchSize = 5;
 
+    /// <summary>Largest export file accepted (500 MB). A ZIP's JSON entry is held to the same size once unpacked.</summary>
+    public const long MaxUploadBytes = 500L * 1024 * 1024;
+
     private readonly IImportJobRepository _jobs;
     private readonly IEnumerable<IContentImporter> _importers;
     private readonly ImportProcessor _processor;
@@ -54,8 +57,8 @@ public class ImportController : Controller
     // ── Stage 1: upload + analyze ─────────────────────────────────────────────
     [HttpPost("upload")]
     [ValidateAntiForgeryToken]
-    [RequestFormLimits(MultipartBodyLengthLimit = 524288000)] // 500 MB
-    [RequestSizeLimit(524288000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxUploadBytes)]
+    [RequestSizeLimit(MaxUploadBytes)]
     public async Task<IActionResult> Upload([FromForm] IFormFile? file, [FromForm] string source = "WordPress")
     {
         if (file == null || file.Length == 0)
@@ -136,7 +139,25 @@ public class ImportController : Controller
         if (job == null) return NotFound();
         ViewBag.Counts = await _jobs.GetTypeCountsAsync(id);
         ViewBag.DefaultAuthorId = CurrentUserId();
+        ViewBag.Warnings = ReadWarnings(job);
         return View(job);
+    }
+
+    /// <summary>
+    /// What the importer noticed about the export (for example a Ghost body with no rendered HTML), read again from the
+    /// uploaded file: it stays on disk until the job completes or is cancelled, so no column is needed. Fails soft: a
+    /// file that is gone or no longer reads gives no warnings, and the page still renders.
+    /// </summary>
+    private IReadOnlyList<string> ReadWarnings(ImportJob job)
+    {
+        var importer = _importers.FirstOrDefault(i => i.Source == job.Source);
+        if (importer == null || string.IsNullOrEmpty(job.FilePath) || !System.IO.File.Exists(job.FilePath)) return Array.Empty<string>();
+        try { return importer.Analyze(job.FilePath).Warnings; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Import warnings could not be read for job {Job}", job.Id);
+            return Array.Empty<string>();
+        }
     }
 
     [HttpPost("configure/{id}")]
@@ -340,7 +361,7 @@ public class ImportController : Controller
         var removed = await _processor.UndoAsync(job);
         job.Status = ImportJobStatus.Cancelled;
         await _jobs.UpdateJobAsync(job);
-        await _audit.LogAsync(AuditActions.ImportCancelled, "Import", id.ToString(), $"Undo — {removed} items removed");
+        await _audit.LogAsync(AuditActions.ImportUndone, "Import", id.ToString(), job.FileName, newValues: $"{removed} imported items removed");
         TempData["Success"] = $"Undo complete — {removed} imported item(s) removed (categories and tags were kept).";
         return RedirectToAction("Index");
     }
@@ -350,8 +371,10 @@ public class ImportController : Controller
     public async Task<IActionResult> Delete(Guid id)
     {
         var job = await _jobs.GetJobAsync(id, CurrentUserId());
-        if (job != null) TryDeleteFile(job.FilePath);
+        if (job == null) return NotFound();
+        TryDeleteFile(job.FilePath);
         await _jobs.DeleteJobAsync(id, CurrentUserId());
+        await _audit.LogAsync(AuditActions.ImportDeleted, "Import", id.ToString(), job.FileName);
         TempData["Success"] = "Import record deleted (imported content is kept).";
         return RedirectToAction("Index");
     }

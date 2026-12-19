@@ -241,14 +241,11 @@
         content: 'pageContent', hydrate: false
     });
 
-    // ── AUTO SLUG ──
-    document.getElementById('pageTitle').addEventListener('input', function() {
-        const s = document.getElementById('slugInput');
-        if (!s.dataset.manual) s.value = this.value.toLowerCase().replace(/[^a-z0-9\s-]/g,'').replace(/[\s_]+/g,'-').replace(/-+/g,'-').replace(/^-+|-+$/g,'');
-    });
-    document.getElementById('slugInput').addEventListener('input', function() {
-        this.dataset.manual = 'true';
-        this.value = this.value.toLowerCase().replace(/[^a-z0-9\s-]/g,'').replace(/[\s_]+/g,'-').replace(/-+/g,'-').replace(/^-+|-+$/g,'');
+    // ── AUTO SLUG ── the address follows the title until the author types one (InkwellDesk.bindSlug)
+    document.addEventListener('DOMContentLoaded', function () {
+        var slug = document.getElementById('slugInput');
+        if (slug && slug.value) slug.dataset.manual = 'true';
+        InkwellDesk.bindSlug(slug, { source: document.getElementById('pageTitle'), follow: true });
     });
 
     // A page needs a title before it can be saved or published.

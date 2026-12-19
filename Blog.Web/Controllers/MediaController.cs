@@ -5,8 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using System.IO;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
+using Blog.Web.Services.Imaging;
 
 namespace Blog.Web.Controllers;
 
@@ -360,20 +359,17 @@ public class MediaController : Controller
         try
         {
             ImageGuard.Check(source);
-            using var image = await SixLabors.ImageSharp.Image.LoadAsync(source);
+            using var image = ImageEngine.Decode(source);
             if (Blog.Core.Services.ImageCrop.Clamp(image.Width, image.Height, x, y, width, height) is not { } rect)
             {
                 TempData["Error"] = $"Choose an area inside the picture, at least {Blog.Core.Services.ImageCrop.MinSide} pixels on each side and smaller than the whole picture ({image.Width} × {image.Height}).";
                 return BackToDetails(id, folder, q, page);
             }
 
-            SixLabors.ImageSharp.Processing.ProcessingExtensions.Mutate(image, c =>
-                SixLabors.ImageSharp.Processing.CropExtensions.Crop(c, new SixLabors.ImageSharp.Rectangle(rect.X, rect.Y, rect.Width, rect.Height)));
+            ImageEngine.Crop(image, rect.X, rect.Y, rect.Width, rect.Height);
 
             // Through the same pipeline as an upload: stored as WebP, dimensions captured, responsive copies made.
-            using var png = new MemoryStream();
-            await SixLabors.ImageSharp.ImageExtensions.SaveAsPngAsync(image, png);
-            png.Position = 0;
+            using var png = new MemoryStream(ImageEngine.Encode(image, PictureFormat.Png));
             var originalName = string.IsNullOrEmpty(item.OriginalFileName) ? item.FileName : item.OriginalFileName;
             var copyName = Path.GetFileNameWithoutExtension(originalName) + $" (cropped {rect.Width}x{rect.Height}).png";
             var saved = await _imageProcessing.SaveImageAsync(png, copyName, "image/png", SubdirOf(item.Url), convertToWebp: true);
@@ -463,12 +459,27 @@ public class MediaController : Controller
                 await file.CopyToAsync(incoming);
                 var incomingBytes = incoming.ToArray();
                 ImageGuard.Check(incomingBytes);
-                using var image = SixLabors.ImageSharp.Image.Load(incomingBytes);
-                width = image.Width; height = image.Height;
-                await using var output = System.IO.File.Create(temp);
-                var formats = image.Configuration.ImageFormatsManager;
-                if (!formats.TryFindFormatByFileExtension(ext.TrimStart('.'), out var format)) throw new InvalidDataException("No encoder for " + ext);
-                await image.SaveAsync(output, formats.GetEncoder(format));
+                var wanted = ImageEngine.FormatOfExtension(ext) ?? throw new InvalidDataException("No format for " + ext);
+                var header = ImageEngine.Identify(incomingBytes) ?? throw new PictureDecodeException("Not a picture this site can read.");
+                width = header.Width; height = header.Height;
+                if (header.Format == wanted && (header.Frames > 1 || wanted == PictureFormat.Gif))
+                {
+                    // Same format and animated (or a GIF, which the library cannot write): stored as sent, so the
+                    // animation survives. It was read above, so it is a picture of the right kind.
+                    await System.IO.File.WriteAllBytesAsync(temp, incomingBytes);
+                }
+                else if (!ImageEngine.CanWrite(wanted))
+                {
+                    TempData["Error"] = $"Replace this {ext.TrimStart('.').ToUpperInvariant()} picture with another {ext.TrimStart('.').ToUpperInvariant()} file. To change the kind of file, upload it as a new one.";
+                    return BackToDetails(id, folder, q, page);
+                }
+                else
+                {
+                    // Decoded and re-encoded in the stored file's own format, so the address and its type stay true.
+                    using var image = ImageEngine.Decode(incomingBytes);
+                    width = image.Width; height = image.Height;
+                    await System.IO.File.WriteAllBytesAsync(temp, ImageEngine.Encode(image, wanted, 90));
+                }
             }
             else if (RasterExtensions.Contains(ext))
             {
@@ -513,7 +524,7 @@ public class MediaController : Controller
         {
             TempData["Error"] = ex.Message + " Nothing was replaced.";
         }
-        catch (SixLabors.ImageSharp.UnknownImageFormatException)
+        catch (PictureDecodeException)
         {
             TempData["Error"] = "That file is not a picture this site can read. Nothing was replaced.";
         }

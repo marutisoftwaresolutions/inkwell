@@ -19,7 +19,11 @@ else
 
     ViewData["Weights"] = roundup.Weights;
 
-    <div class="vd-wrap" id="top">
+    @* Column and sidebar, as in the Neutral and Magazine layouts (inkwell.css, .ink-post-grid). The article
+       column holds the header, feature image, answer box, picks, methodology, comparison table, narrative,
+       reviews, FAQ, sources and tags at one width; on wide screens a sidebar on the right shows "At a glance"
+       and keeps "On this page" in view. Below 1024px the sidebar sits between the answer box and the picks. *@
+    <div class="vd-wrap vd-wrap--sidebar" id="top">
 
         @* ── Breadcrumb ─────────────────────────────────────────── *@
         <nav aria-label="Breadcrumb" style="padding:var(--sp-6) 0;font-size:var(--fs-sm);color:var(--fg-meta);">
@@ -34,7 +38,8 @@ else
         </nav>
 
         <partial name="_ReadingProgress" />
-        <article data-reading-body>
+        <article class="ink-post-grid" data-reading-body>
+            <div class="ink-post-head">
             @* ── Header ─────────────────────────────────────────── *@
             <header>
                 <h1 style="font-family:var(--sans);font-size:var(--fs-display);font-weight:700;line-height:var(--lh-tight);color:var(--fg);margin:0 0 var(--sp-4);">
@@ -91,44 +96,54 @@ else
                 </div>
             </header>
 
+            @* The feature image takes the article column's width, like the text below it. *@
             @if (!string.IsNullOrEmpty(Model.FeatureImage))
             {
-                <img src="@Model.FeatureImage" alt="@Model.Title"
-                     style="width:100%;height:auto;border-radius:var(--r-2);margin-bottom:var(--sp-8);"
-                     fetchpriority="high" decoding="async" asp-append-version="true" />
+                <div class="vd-hero">
+                    <img src="@Model.FeatureImage" alt="@Model.Title"
+                         style="width:100%;height:auto;border-radius:var(--r-2);margin-bottom:var(--sp-8);"
+                         fetchpriority="high" decoding="async" asp-append-version="true" />
+                </div>
             }
 
-            @* ── On this page ───────────────────────────────────── *@
-            <nav class="vd-method" aria-labelledby="on-this-page" style="margin-top:0;">
-                <h2 id="on-this-page" style="margin-top:0;font-size:var(--fs-h4);">
-                    On this page <span class="vd-score-max">(@(entries.Count + 3))</span>
-                </h2>
-                <ol style="columns:2;column-gap:var(--sp-8);margin:0;padding-inline-start:1.2em;font-size:var(--fs-sm);">
-                    <li><a href="#editors-picks">Editor's picks</a></li>
-                    <li><a href="#methodology">How we ranked these tools</a></li>
-                    <li><a href="#comparison-table">Comparison table</a></li>
-                    @foreach (var e in entries)
-                    {
-                        <li><a href="#@e.Anchor">@e.Name</a></li>
-                    }
-                </ol>
-            </nav>
+                <partial name="_AnswerCapsule" model="Model" />
+            </div>
+
+            @* ── Sidebar: "At a glance", then "On this page" (which stays in view on wide screens) ── *@
+            <div class="ink-post-aside">
+                <partial name="_KeyFacts" model="Model" />
+                <div class="ink-post-aside__sticky">
+                    @* ── On this page ───────────────────────────────────── *@
+                    <nav class="vd-method vd-toc" aria-labelledby="on-this-page" style="margin-top:0;">
+                        <h2 id="on-this-page" style="margin-top:0;font-size:var(--fs-h4);">
+                            On this page <span class="vd-score-max">(@(entries.Count + 3))</span>
+                        </h2>
+                        <ol style="margin:0;padding-inline-start:1.2em;font-size:var(--fs-sm);">
+                            <li><a href="#editors-picks">Editor's picks</a></li>
+                            <li><a href="#methodology">How we ranked these tools</a></li>
+                            <li><a href="#comparison-table">Comparison table</a></li>
+                            @foreach (var e in entries)
+                            {
+                                <li><a href="#@e.Anchor">@e.Name</a></li>
+                            }
+                        </ol>
+                    </nav>
+                </div>
+            </div>
+
+            <div class="ink-post-main">
 
             <partial name="_Roundup_Picks" model="roundup" />
             <partial name="_Roundup_Methodology" model="roundup" />
             <partial name="_Roundup_Table" model="roundup" />
 
-            <div style="max-width:75ch;">
-                <partial name="_AnswerCapsule" model="Model" />
-                <partial name="_KeyFacts" model="Model" />
-                <partial name="_CustomFieldDetails" />
-                <partial name="_HowTo" model="Model" />
-            </div>
+            <partial name="_CustomFieldDetails" />
+            <partial name="_HowTo" model="Model" />
 
             @* ── Author's narrative: intro, buyer's guide, mistakes, etc. ── *@
             @if (!string.IsNullOrEmpty(Model.Html))
             {
-                <div class="vd-entry-body" style="max-width:75ch;">
+                <div class="vd-entry-body">
                     @Html.Raw(Model.Html)
                 </div>
             }
@@ -181,13 +196,15 @@ else
                 </div>
             }
 
+            </div>@* end of the article column *@
+
             @* ── Related reading ────────────────────────────────── *@
             @{
                 var relatedPosts = ViewBag.RelatedPostCards as List<Blog.Core.Domain.Post>;
             }
             @if (relatedPosts != null && relatedPosts.Any())
             {
-                <section style="margin-top:var(--sp-10);padding-top:var(--sp-8);border-top:1px solid var(--border);">
+                <section class="ink-post-related" style="margin-top:var(--sp-10);padding-top:var(--sp-8);border-top:1px solid var(--border);">
                     <h2>Related reading</h2>
                     <div class="vd-picks">
                         @foreach (var rp in relatedPosts)

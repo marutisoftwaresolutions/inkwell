@@ -12,8 +12,8 @@
 
 body {
     font-family: var(--font-body, 'Inter', sans-serif);
-    color: var(--foreground, #404040);
-    background: var(--background, #ffffff);
+    color: var(--fg-body);
+    background: var(--bg);
 }
 
 /* ── Sticky Navigation ──────────────────────── */
@@ -70,7 +70,7 @@ article.grid img {
     font-weight: 700;
     margin-top: 2rem;
     margin-bottom: 0.75rem;
-    color: var(--foreground);
+    color: var(--fg);
 }
 
 .post-prose h3 {
@@ -78,7 +78,7 @@ article.grid img {
     font-weight: 600;
     margin-top: 1.5rem;
     margin-bottom: 0.5rem;
-    color: var(--foreground);
+    color: var(--fg);
 }
 
 .post-prose p {
@@ -93,10 +93,10 @@ article.grid img {
 }
 
 .post-prose blockquote {
-    border-inline-start: 3px solid var(--primary, #404040);
+    border-inline-start: 3px solid var(--link);
     padding-inline-start: 1.25rem;
     font-style: italic;
-    color: var(--muted-foreground, #737373);
+    color: var(--fg-meta);
     margin: 1.5rem 0;
 }
 
@@ -114,7 +114,7 @@ article.grid img {
 }
 
 .post-prose a {
-    color: var(--primary, #404040);
+    color: var(--link);
     text-decoration: underline;
 }
 
@@ -141,6 +141,19 @@ article.grid img {
     border: 1px solid var(--border, #e2e8f0);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
 }
+/* A table wider than the column scrolls inside its frame: keyboard users reach it (tabindex),
+   and a one-line hint says so, because a clipped last column otherwise looks like a broken page. */
+.blog-table-wrap:focus-visible {
+    outline: 2px solid var(--link, currentColor);
+    outline-offset: 2px;
+}
+.blog-table-hint {
+    display: none;
+    margin: 1.75rem 0 -1.25rem;
+    font-size: 0.8rem;
+    color: var(--fg-meta, var(--fg, inherit));
+}
+.blog-table-hint.is-visible { display: block; }
 .blog-table {
     width: 100%;
     border-collapse: collapse;
@@ -149,8 +162,8 @@ article.grid img {
     margin: 0;
 }
 .blog-table thead {
-    background: var(--primary, var(--link, #1e293b));
-    color: var(--primary-foreground, #fff);
+    background: var(--band-bg);
+    color: var(--band-fg);
 }
 .blog-table th {
     padding: 0.7rem 1rem;
@@ -160,7 +173,10 @@ article.grid img {
     letter-spacing: 0.06em;
     text-align: start;
     border-inline-end: 1px solid rgba(255, 255, 255, 0.14);
-    white-space: nowrap;
+    /* Headers wrap: a long header kept on one line took its full width and squeezed the body
+       columns to two or three words per line. */
+    white-space: normal;
+    min-width: 7rem;
     color: inherit;
 }
 .blog-table th:last-child {
@@ -170,17 +186,23 @@ article.grid img {
     padding: 0.6rem 1rem;
     border-top: 1px solid var(--border, #e2e8f0);
     vertical-align: top;
-    color: var(--foreground, var(--fg-body, var(--fg, inherit)));
+    /* Wide enough for a phrase per line: a table with many wordy columns scrolls sideways
+       inside .blog-table-wrap instead of shrinking every column to a word. */
+    min-width: 12rem;
+    color: var(--fg-body);
 }
+/* The first column usually names the row (a country, a product): it needs less room. */
+.blog-table th:first-child,
+.blog-table td:first-child { min-width: 7rem; }
 .blog-table tbody tr:nth-child(even) {
-    background: var(--muted, var(--surface, rgba(0, 0, 0, 0.025)));
+    background: var(--surface);
 }
 .blog-table tbody tr:hover {
-    background: var(--muted, var(--surface, rgba(0, 0, 0, 0.04)));
+    background: var(--surface);
     transition: background 0.12s;
 }
 .blog-table td strong {
-    color: var(--primary, var(--link, inherit));
+    color: var(--link);
     font-weight: 600;
 }
 
@@ -197,8 +219,8 @@ article.grid img {
 }
 .post-prose table:not(.blog-table) thead,
 .ink-essay-body table:not(.blog-table) thead {
-    background: var(--primary, var(--link, #1e293b));
-    color: var(--primary-foreground, #fff);
+    background: var(--band-bg);
+    color: var(--band-fg);
 }
 .post-prose table:not(.blog-table) th,
 .ink-essay-body table:not(.blog-table) th {
@@ -209,7 +231,8 @@ article.grid img {
     letter-spacing: 0.06em;
     text-align: start;
     border-inline-end: 1px solid rgba(255, 255, 255, 0.14);
-    white-space: nowrap;
+    white-space: normal;
+    min-width: 7rem;
     color: inherit;
 }
 .post-prose table:not(.blog-table) td,
@@ -217,17 +240,18 @@ article.grid img {
     padding: 0.6rem 0.9rem;
     border-top: 1px solid var(--border, #e2e8f0);
     vertical-align: top;
-    color: var(--foreground, var(--fg-body, var(--fg, inherit)));
+    min-width: 12rem;
+    color: var(--fg-body);
 }
 .post-prose table:not(.blog-table) tbody tr:nth-child(even),
 .ink-essay-body table:not(.blog-table) tbody tr:nth-child(even) {
-    background: var(--muted, var(--surface, rgba(0, 0, 0, 0.025)));
+    background: var(--surface);
 }
 
 /* ── Component Builder Styles (for post content) ── */
 .comp-hero {
-    background: linear-gradient(135deg, var(--primary, #333), color-mix(in srgb, var(--primary, #333) 70%, black));
-    color: white;
+    background: linear-gradient(135deg, var(--band-bg), color-mix(in srgb, var(--band-bg) 70%, black));
+    color: var(--band-fg);
     padding: 3rem 2rem;
     text-align: center;
     margin: 1.5rem 0;
@@ -237,20 +261,20 @@ article.grid img {
     font-size: 2rem;
     font-weight: 800;
     margin-bottom: 0.5rem;
-    color: white;
+    color: var(--band-fg);
 }
 
 .comp-hero p {
     font-size: 1rem;
     opacity: 0.9;
     margin-bottom: 1.5rem;
-    color: white;
+    color: var(--band-fg);
 }
 
 .comp-hero a {
     display: inline-block;
-    background: white;
-    color: var(--primary, #333);
+    background: var(--band-fg);
+    color: var(--band-bg);
     padding: 0.6rem 1.5rem;
     font-weight: 600;
     font-size: 0.9rem;
@@ -269,8 +293,8 @@ article.grid img {
 
 .comp-button a {
     display: inline-block;
-    background: var(--primary, #333);
-    color: var(--primary-foreground, #fff);
+    background: var(--fg);
+    color: var(--bg);
     padding: 0.7rem 2rem;
     font-weight: 600;
     text-decoration: none;
@@ -281,23 +305,31 @@ article.grid img {
     opacity: 0.9;
 }
 
+/* Builder blocks saved before 2026-12-14 carry Desk colours inline (heading and text blocks: color; a styled
+   button: background, border, color). Inline styles beat this sheet, and the Desk tokens stay light on the dark
+   presets, so the reader page maps them to the preset here. New blocks write the preset token first. */
+.inkwell-root [style*="--foreground)"] { color: var(--fg) !important; }
+.inkwell-root [style*="--muted-foreground)"] { color: var(--fg-meta) !important; }
+.inkwell-root .comp-button a[style*="--primary)"] { background: var(--fg) !important; color: var(--bg) !important; }
+.inkwell-root .comp-button a[style*="transparent"] { background: transparent !important; color: var(--link) !important; border-color: var(--link) !important; }
+
 .comp-quote {
-    border-inline-start: 3px solid var(--primary, #333);
+    border-inline-start: 3px solid var(--link);
     padding: 1rem 1.5rem;
-    background: var(--muted, #f5f5f5);
+    background: var(--surface);
     margin: 1.5rem 0;
 }
 
 .comp-quote blockquote {
     font-style: italic;
     font-size: 1.1rem;
-    color: var(--foreground);
+    color: var(--fg);
     margin-bottom: 0.5rem;
 }
 
 .comp-quote cite {
     font-size: 0.85rem;
-    color: var(--muted-foreground, #737373);
+    color: var(--fg-meta);
 }
 
 .comp-imagetext {
@@ -449,8 +481,8 @@ article.grid img {
 
 .page-btn:hover,
 .page-btn.active {
-    background: var(--foreground, #171717);
-    color: var(--background, #fff);
+    background: var(--fg);
+    color: var(--bg);
     border-style: solid;
 }
 /* ── Contact forms (ADR-0030) ─────────────────────────────────────────────────
@@ -485,22 +517,22 @@ article.grid img {
 .ink-form-hp { position: absolute; inset-inline-start: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* Callout and toggle blocks. Colour from tokens only; the callout's kind is also written out as a word. */
-.comp-callout { border: 1px solid var(--border); border-inline-start-width: 4px; border-radius: var(--radius, 4px); background: var(--surface, var(--card)); padding: 0.9rem 1.1rem; margin: 1.5rem 0; }
-.comp-callout > p { margin: 0; color: var(--fg-body, var(--foreground)); }
-.comp-callout::before { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-meta, var(--muted-foreground)); margin-bottom: 0.3rem; content: "Note"; }
+.comp-callout { border: 1px solid var(--border); border-inline-start-width: 4px; border-radius: var(--radius, 4px); background: var(--surface); padding: 0.9rem 1.1rem; margin: 1.5rem 0; }
+.comp-callout > p { margin: 0; color: var(--fg-body); }
+.comp-callout::before { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--fg-meta); margin-bottom: 0.3rem; content: "Note"; }
 .comp-callout[data-kind="tip"]::before { content: "Tip"; }
 .comp-callout[data-kind="warning"]::before { content: "Warning"; }
-.comp-callout[data-kind="warning"] { border-inline-start-color: var(--fg, var(--foreground)); }
+.comp-callout[data-kind="warning"] { border-inline-start-color: var(--fg); }
 /* Bookmark block: a link shown as a card. Text only, colour from tokens, logical properties for RTL. */
-a.comp-bookmark { display: block; border: 1px solid var(--border); border-radius: var(--radius, 4px); background: var(--surface, var(--card)); padding: 0.9rem 1.1rem; margin: 1.5rem 0; text-decoration: none; color: inherit; }
-a.comp-bookmark:hover, a.comp-bookmark:focus-visible { border-color: var(--link, var(--primary)); }
+a.comp-bookmark { display: block; border: 1px solid var(--border); border-radius: var(--radius, 4px); background: var(--surface); padding: 0.9rem 1.1rem; margin: 1.5rem 0; text-decoration: none; color: inherit; }
+a.comp-bookmark:hover, a.comp-bookmark:focus-visible { border-color: var(--link); }
 a.comp-bookmark:focus-visible { outline: 2px solid var(--link, currentColor); outline-offset: 2px; }
 .comp-bookmark > span { display: block; }
-.comp-bookmark-title { font-weight: 600; color: var(--fg, var(--foreground)); }
-.comp-bookmark-text { margin-block-start: 0.25rem; font-size: 0.9375rem; color: var(--fg-body, var(--foreground)); }
-.comp-bookmark-site { margin-block-start: 0.5rem; font-size: 0.8125rem; color: var(--fg-meta, var(--muted-foreground)); }
+.comp-bookmark-title { font-weight: 600; color: var(--fg); }
+.comp-bookmark-text { margin-block-start: 0.25rem; font-size: 0.9375rem; color: var(--fg-body); }
+.comp-bookmark-site { margin-block-start: 0.5rem; font-size: 0.8125rem; color: var(--fg-meta); }
 .comp-toggle { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0.75rem 0; margin: 1.25rem 0; }
 .comp-toggle + .comp-toggle { border-top: 0; margin-top: -1.25rem; }
-.comp-toggle > summary { cursor: pointer; font-weight: 600; color: var(--fg, var(--foreground)); }
+.comp-toggle > summary { cursor: pointer; font-weight: 600; color: var(--fg); }
 .comp-toggle > summary:focus-visible { outline: 2px solid var(--link, currentColor); outline-offset: 2px; }
-.comp-toggle > p { margin: 0.6rem 0 0; color: var(--fg-body, var(--foreground)); }
+.comp-toggle > p { margin: 0.6rem 0 0; color: var(--fg-body); }

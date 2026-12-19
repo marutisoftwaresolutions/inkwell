@@ -233,8 +233,8 @@ public class McpController : ControllerBase
         var existing = await _posts.GetByIdAsync(postId);
         if (existing is null || !MaySee(existing)) return McpCatalog.ToolResult("No post with that id is visible to this key.", isError: true);
 
-        // The REST update replaces categories and tags with what it is sent. An assistant sends only what
-        // it means to change, so anything left out is carried over from the post as it stands.
+        // An assistant sends only what it means to change, so anything left out is carried over from the post as
+        // it stands. (The REST update now does the same for an omitted list; passing them here keeps that explicit.)
         var request = new UpdatePostRequest(McpCatalog.Str(args, "title"), McpCatalog.Str(args, "slug"), McpCatalog.Str(args, "content"), McpCatalog.Str(args, "summary"),
             Guids(args, "category_ids") ?? existing.Categories.Select(c => c.Id).ToList(),
             McpCatalog.Strings(args, "tags") ?? existing.Tags.Select(t => t.Name).ToList(),

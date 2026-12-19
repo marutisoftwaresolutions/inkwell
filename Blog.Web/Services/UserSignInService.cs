@@ -35,8 +35,13 @@ public sealed class UserSignInService
     public async Task SignInAsync(HttpContext http, User user)
     {
         var claims = Claims(user, await _roles.GetPermissionNamesForUserAsync(user.Id));
+        // This sign-in's own id and time, so "Sign out" can end it on the server and it never outlives DeskSessionRules.MaxAge.
+        claims.Add(new Claim(Blog.Core.Services.DeskSessionRules.SessionIdClaim, Guid.NewGuid().ToString()));
+        claims.Add(new Claim(Blog.Core.Services.DeskSessionRules.SignedInClaim, Blog.Core.Services.DeskSessionRules.SignedInValue(DateTime.UtcNow)));
         var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
         await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal,
-            new AuthenticationProperties { IsPersistent = true, ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7) });
+            // No ExpiresUtc: the cookie options decide (8 hours, renewed while in use). A fixed seven days here used to
+            // override them, so a sign-in on a shared computer stayed valid for a week after the last click.
+            new AuthenticationProperties { IsPersistent = true });
     }
 }

@@ -25,7 +25,10 @@ public class SeriesController : Controller
         _audit = audit;
     }
 
-    private Guid CurrentUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    private Blog.Web.Services.SiteScope Scope => HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.SiteScope>();
+
+    /// <summary>Series belong to the site owner on a self-hosted site (one shared set), to the account in cloud mode.</summary>
+    private Task<Guid> OwnerAsync() => Scope.TaxonomyOwnerAsync(Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 
     private static string Slugify(string value) =>
         value.ToLower().Trim().Replace(" ", "-").Replace("_", "-").Replace(".", "");
@@ -33,7 +36,7 @@ public class SeriesController : Controller
     [HttpGet("")]
     public async Task<IActionResult> Index(string? q, int page = 1)
     {
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         var list = await _series.GetAllAsync(userId);
         ViewData["ListSearchPlaceholder"] = "Search series";
         return View(Blog.Web.Models.ListPaging.Apply(this, list, q, page, s => new[] { s.Title, s.Slug, s.Description }));
@@ -50,7 +53,7 @@ public class SeriesController : Controller
         }
         if (string.IsNullOrWhiteSpace(slug)) slug = Slugify(title);
 
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         if (await _series.SlugExistsAsync(slug, userId))
         {
             TempData["Error"] = "Slug already exists.";
@@ -67,15 +70,15 @@ public class SeriesController : Controller
     [HttpGet("edit/{id}")]
     public async Task<IActionResult> Edit(Guid id)
     {
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         var series = await _series.GetByIdAsync(id, userId);
         if (series == null) return NotFound();
 
         ViewBag.SeriesPosts = await _series.GetPostsAsync(id, publishedOnly: false);
-        // All the owner's posts, for the "add post" picker (the view filters out ones already added).
+        // The site's posts (the account's in cloud mode), for the "add post" picker (the view filters out ones already added).
         var all = await _posts.GetPostsAsync(new PostFilter
         {
-            AuthorId = userId == Guid.Empty ? null : userId,
+            AuthorId = Scope.ListingAuthor(userId),   // every writer's posts on a self-hosted site
             Page = 1,
             PageSize = 500
         });
@@ -87,7 +90,7 @@ public class SeriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Edit(Guid id, string title, string slug, string? description)
     {
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         var series = await _series.GetByIdAsync(id, userId);
         if (series == null) return NotFound();
 
@@ -117,7 +120,7 @@ public class SeriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SavePosts(Guid id, [FromForm(Name = "postIds")] List<Guid>? postIds)
     {
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         var series = await _series.GetByIdAsync(id, userId);
         if (series == null) return NotFound();
 
@@ -131,7 +134,7 @@ public class SeriesController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(Guid id)
     {
-        var userId = CurrentUserId();
+        var userId = await OwnerAsync();
         var series = await _series.GetByIdAsync(id, userId);
         await _series.DeleteAsync(id, userId);
         await _audit.LogAsync(AuditActions.SeriesDeleted, "Series", id.ToString(), series?.Title);

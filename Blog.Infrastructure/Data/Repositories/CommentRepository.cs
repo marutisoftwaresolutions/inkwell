@@ -46,8 +46,10 @@ public class CommentRepository : ICommentRepository
 
     private static void AddPaging(DynamicParameters p, CommentFilter filter)
     {
+        long offset;
+        (filter.Page, filter.PageSize, offset) = Blog.Core.Services.Paging.Normalize(filter.Page, filter.PageSize);
         p.Add("PageSize", filter.PageSize);
-        p.Add("Offset", (Math.Max(1, filter.Page) - 1) * filter.PageSize);
+        p.Add("Offset", offset);
     }
 
     /// <summary>

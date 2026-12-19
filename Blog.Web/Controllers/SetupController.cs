@@ -31,6 +31,11 @@ public class SetupController : Controller
         _starters = starters;
     }
 
+    /// <summary>
+    /// Closes the wizard once the site is installed. EVERY action except <see cref="Complete"/> calls this
+    /// first, the POST actions above all: until 2026-11-29 only the pages did, so on a live site anyone
+    /// could post the three steps and create a second Admin (SetupWizardGuardTests holds this).
+    /// </summary>
     private async Task<IActionResult> GuardAsync()
     {
         // Installed once either exists: the first admin can also be created at /account/register,
@@ -85,6 +90,9 @@ public class SetupController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveStep2(string blogName, string tagline, string? starter = null)
     {
+        var guard = await GuardAsync();
+        if (guard != null) return guard;
+
         // Errors are keyed by field name so Step2.cshtml can place them at the input.
         if (string.IsNullOrWhiteSpace(blogName))
         {
@@ -101,6 +109,9 @@ public class SetupController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveStep3(string email, string password, string confirmPassword)
     {
+        var guard = await GuardAsync();
+        if (guard != null) return guard;
+
         // Errors are keyed by field name so Step3.cshtml can place them at the input.
         if (string.IsNullOrWhiteSpace(email))
             ModelState.AddModelError("email", "Enter the email address you will sign in with.");
@@ -127,6 +138,9 @@ public class SetupController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Launch()
     {
+        var guard = await GuardAsync();
+        if (guard != null) return guard;
+
         var blogName = TempData["BlogName"]?.ToString();
         var tagline = TempData["Tagline"]?.ToString() ?? "";
         var email = TempData["AdminEmail"]?.ToString();
@@ -135,6 +149,9 @@ public class SetupController : Controller
 
         if (string.IsNullOrWhiteSpace(blogName) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(password))
             return RedirectToAction("Index");
+
+        // Checked again at the last moment: two launches racing each other must not both create an Admin.
+        if (await _users.AnyUsersExistAsync()) return RedirectToAction("Index", "Dashboard", new { area = "" });
 
         // Create admin user
         var user = new User

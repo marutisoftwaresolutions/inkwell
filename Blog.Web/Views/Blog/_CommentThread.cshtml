@@ -16,40 +16,40 @@
         <div class="flex items-baseline justify-between mb-1">
             <strong>@(string.IsNullOrEmpty(Model.AuthorName) ? "Anonymous" : Model.AuthorName)</strong>
             <span class="ink-comment__meta">
-                <a href="#comment-@rid" class="text-xs" style="color: var(--muted-foreground);" aria-label="Link to this comment by @(string.IsNullOrEmpty(Model.AuthorName) ? "Anonymous" : Model.AuthorName)"><time datetime="@Dates.IsoInstant(Model.CreatedAt)">@Dates.Medium(Model.CreatedAt)</time></a>
-                <button type="button" class="text-xs hover:underline" style="color: var(--muted-foreground);" data-comment-link="comment-@rid" hidden>Copy link</button>
+                <a href="#comment-@rid" class="text-xs" style="color: var(--fg-meta);" aria-label="Link to this comment by @(string.IsNullOrEmpty(Model.AuthorName) ? "Anonymous" : Model.AuthorName)"><time datetime="@Dates.IsoInstant(Model.CreatedAt)">@Dates.Medium(Model.CreatedAt)</time></a>
+                <button type="button" class="text-xs hover:underline" style="color: var(--fg-meta);" data-comment-link="comment-@rid" hidden>Copy link</button>
             </span>
         </div>
-        <p style="color: var(--muted-foreground);">@Model.Content</p>
+        <p style="color: var(--fg-meta);">@Model.Content</p>
 
         @if (Model.Depth < maxDepth)
         {
-            <button type="button" class="reply-toggle text-xs font-medium mt-2 hover:underline" style="color: var(--primary);" onclick="toggleReplyForm(this)"
+            <button type="button" class="reply-toggle text-xs font-medium mt-2 hover:underline" style="color: var(--link);" onclick="toggleReplyForm(this)"
                     aria-expanded="false" aria-controls="reply-form-@rid">
                 Reply
             </button>
             <div class="reply-form hidden mt-3" id="reply-form-@rid">
-                <div class="mb-3 p-3 text-sm border border-dashed rounded-md" role="status" aria-live="polite" id="reply-status-@rid" data-comment-status hidden style="background: var(--muted); border-color: var(--border); color: var(--foreground);"></div>
+                <div class="mb-3 p-3 text-sm border border-dashed rounded-md" role="status" aria-live="polite" id="reply-status-@rid" data-comment-status hidden style="background: var(--surface); border-color: var(--border); color: var(--fg);"></div>
                 <form method="post" action="/@slug/comment" class="space-y-3" aria-label="Reply to @(string.IsNullOrEmpty(Model.AuthorName) ? "Anonymous" : Model.AuthorName)" aria-describedby="reply-status-@rid" data-comment-form>
                     <input type="hidden" name="parentId" value="@Model.Id" />
                     <partial name="_CommentSpamFields" view-data="ViewData" />
                     <div class="grid md:grid-cols-2 gap-3">
                         <div>
-                            <label for="reply-name-@rid" class="block text-xs font-medium mb-1" style="color: var(--foreground);">Name *</label>
-                            <input type="text" id="reply-name-@rid" name="authorName" placeholder="Your name" autocomplete="name" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1 focus:ring-primary" style="background: var(--background); border-color: var(--border); color: var(--foreground);" required />
+                            <label for="reply-name-@rid" class="block text-xs font-medium mb-1" style="color: var(--fg);">Name *</label>
+                            <input type="text" id="reply-name-@rid" name="authorName" placeholder="Your name" autocomplete="name" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1" style="--tw-ring-color: var(--link); background: var(--bg); border-color: var(--border); color: var(--fg);" required />
                         </div>
                         <div>
-                            <label for="reply-email-@rid" class="block text-xs font-medium mb-1" style="color: var(--foreground);">Email *</label>
-                            <input type="email" id="reply-email-@rid" name="authorEmail" placeholder="you@example.com" autocomplete="email" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1 focus:ring-primary" style="background: var(--background); border-color: var(--border); color: var(--foreground);" required />
+                            <label for="reply-email-@rid" class="block text-xs font-medium mb-1" style="color: var(--fg);">Email *</label>
+                            <input type="email" id="reply-email-@rid" name="authorEmail" placeholder="you@example.com" autocomplete="email" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1" style="--tw-ring-color: var(--link); background: var(--bg); border-color: var(--border); color: var(--fg);" required />
                         </div>
                     </div>
                     <div>
-                        <label for="reply-content-@rid" class="block text-xs font-medium mb-1" style="color: var(--foreground);">Reply *</label>
-                        <textarea id="reply-content-@rid" name="content" rows="2" placeholder="Write a reply…" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1 focus:ring-primary resize-y" style="background: var(--background); border-color: var(--border); color: var(--foreground);" required></textarea>
+                        <label for="reply-content-@rid" class="block text-xs font-medium mb-1" style="color: var(--fg);">Reply *</label>
+                        <textarea id="reply-content-@rid" name="content" rows="2" placeholder="Write a reply…" class="w-full px-3 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1 resize-y" style="--tw-ring-color: var(--link); background: var(--bg); border-color: var(--border); color: var(--fg);" required></textarea>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="px-4 py-1.5 text-xs font-medium rounded-md hover:opacity-90 transition-opacity" style="background: var(--primary); color: var(--primary-foreground);">Reply</button>
-                        <button type="button" class="px-4 py-1.5 text-xs font-medium rounded-md hover:opacity-90 transition-opacity" style="background: var(--muted); color: var(--muted-foreground);" onclick="toggleReplyForm(this.closest('.reply-form').previousElementSibling)">Cancel</button>
+                        <button type="submit" class="px-4 py-1.5 text-xs font-medium rounded-md hover:opacity-90 transition-opacity" style="background: var(--fg); color: var(--bg);">Reply</button>
+                        <button type="button" class="px-4 py-1.5 text-xs font-medium rounded-md hover:opacity-90 transition-opacity" style="background: var(--surface); color: var(--fg-meta);" onclick="toggleReplyForm(this.closest('.reply-form').previousElementSibling)">Cancel</button>
                     </div>
                 </form>
             </div>

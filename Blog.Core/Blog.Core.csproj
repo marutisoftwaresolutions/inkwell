@@ -8,6 +8,9 @@
 
   <ItemGroup>
     <PackageReference Include="Markdig" Version="1.5.1" />
+    <!-- Cleans post and page HTML written by non-administrators (ContentHtml). MIT, as are its two
+         dependencies AngleSharp and AngleSharp.Css; licences read at source for these versions 2026-11-29. -->
+    <PackageReference Include="HtmlSanitizer" Version="11.0.74" />
   </ItemGroup>
 
 </Project>

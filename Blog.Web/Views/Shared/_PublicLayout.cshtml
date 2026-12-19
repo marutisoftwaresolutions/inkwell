@@ -193,7 +193,7 @@
 	<link rel="stylesheet" href="~/fonts/fonts.css" asp-append-version="true" />
 
 	<!-- Bootstrap Icons (self-hosted) -->
-	<link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
+	<link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" asp-append-version="true" />
 
 	@* Tailwind CSS — precompiled static stylesheet (replaces the render-blocking runtime
 	   JIT compiler). Color utilities map to CSS variables so runtime theming still works.
@@ -314,7 +314,7 @@
 		});
 	</script>
 	<!-- Alpine.js (self-hosted) -->
-	<script defer src="~/lib/alpinejs/alpine.min.js"></script>
+	<script defer src="~/lib/alpinejs/alpine.min.js" asp-append-version="true"></script>
 
 	<link rel="alternate" type="application/rss+xml" title="RSS Feed" href="/feed" />
 
@@ -460,11 +460,10 @@
 	}
 
 	<!-- Scroll to Top -->
-	<a href="#" id="backToTop" class="back-top fixed py-2 px-3 border border-dashed end-4 bottom-4" style="background: var(--muted); border-color: var(--border); color: var(--muted-foreground);" aria-label="Scroll To Top">
+	<a href="#" id="backToTop" class="back-top fixed py-2 px-3 border border-dashed end-4 bottom-4" style="background: var(--surface); border-color: var(--border); color: var(--fg-meta);" aria-label="Scroll To Top">
 		<i class="bi bi-arrow-up"></i>
 	</a>
 
-	<script src="~/lib/htmx/htmx.min.js"></script>
 	<script>
 		// Scroll to top
 		(function () {

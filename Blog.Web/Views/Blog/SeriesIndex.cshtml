@@ -19,32 +19,49 @@
 }
 <script type="application/ld+json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(collData))</script>
 
-<div class="container xl:max-w-6xl mx-auto px-4 py-8 lg:py-12">
-    <div class="max-w-4xl mx-auto w-full">
-        <header class="mb-8">
+@{
+    // Classic and Neutral: the listing grid (header, then the series, sidebar boxes beside them), as on the home and
+    // archive pages (2026-12-13). Other layouts keep one centred column.
+    var indexLayout = ViewBag.LayoutIndex as string;
+    var inGrid = indexLayout == "Classic" || indexLayout == "Neutral";
+}
+<div class="container xl:max-w-6xl mx-auto px-4 @(inGrid ? null : "py-8 lg:py-12")">
+    <div class="@(inGrid ? "ink-home-grid" : "max-w-4xl mx-auto w-full")">
+        <header class="@(inGrid ? "ink-home-head" : "mb-8")">
             <h1 class="text-3xl md:text-4xl font-medium mb-2 leading-tight">Series</h1>
-            <p class="text-base" style="color: var(--muted-foreground);">Multi-part guides and article collections, in reading order.</p>
+            <p class="text-base" style="color: var(--fg-meta);">Multi-part guides and article collections, in reading order.</p>
         </header>
+
+        @if (inGrid)
+        {
+            <aside class="ink-home-aside" aria-label="Categories, popular posts and tags">
+                @{ ViewData["SidebarStyle"] = indexLayout; }
+                <partial name="_ListingSidebar" />
+            </aside>
+        }
+
+        <div class="@(inGrid ? "ink-home-main" : null)">
 
         @if (!Model.Any())
         {
-            <p style="color: var(--muted-foreground);">No series published yet.</p>
+            <p style="color: var(--fg-meta);">No series published yet.</p>
         }
         else
         {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 @foreach (var s in Model)
                 {
-                    <a href="/series/@s.Slug" class="block rounded-lg border p-5 hover:opacity-90 transition-opacity" style="border-color: var(--border); background: var(--muted);">
-                        <div class="text-xs uppercase tracking-wide font-bold mb-2" style="color: var(--muted-foreground);">@s.PostCount @(s.PostCount == 1 ? "part" : "parts")</div>
-                        <h2 class="text-lg font-medium mb-1" style="color: var(--foreground);">@s.Title</h2>
+                    <a href="/series/@s.Slug" class="block rounded-lg border p-5 hover:opacity-90 transition-opacity" style="border-color: var(--border); background: var(--surface);">
+                        <div class="text-xs uppercase tracking-wide font-bold mb-2" style="color: var(--fg-meta);">@s.PostCount @(s.PostCount == 1 ? "part" : "parts")</div>
+                        <h2 class="text-lg font-medium mb-1" style="color: var(--fg);">@s.Title</h2>
                         @if (!string.IsNullOrWhiteSpace(s.Description))
                         {
-                            <p class="text-sm line-clamp-2" style="color: var(--muted-foreground);">@s.Description</p>
+                            <p class="text-sm line-clamp-2" style="color: var(--fg-meta);">@s.Description</p>
                         }
                     </a>
                 }
             </div>
         }
+        </div>
     </div>
 </div>

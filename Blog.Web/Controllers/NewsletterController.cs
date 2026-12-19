@@ -75,27 +75,54 @@ public class NewsletterController : Controller
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
             return Fail("Please enter a valid email address.");
 
+        // Confirmation links are built on an address the site has been told is its own, never on this
+        // request's Host header (see SiteOrigin). With none configured no link can be sent safely.
+        var origin = Blog.Web.Services.SiteOrigin.For(HttpContext);
+        if (origin is null)
+            return Fail("Sign-up by email is not available on this site yet.");
+
+        var limit = HttpContext.RequestServices.GetRequiredService<Blog.Core.Services.SignupLimit>();
+        var now = DateTime.UtcNow;
+        var address = HttpContext.RequestServices.GetRequiredService<Blog.Web.Services.Security.IpFirewallService>().ResolveClientIp(HttpContext);
+        if (!limit.AllowSubmission(address, now))
+        {
+            Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            Response.Headers.RetryAfter = "600";
+            return Fail(Blog.Core.Services.SignupLimit.Refusal);
+        }
+
         var captchaToken = Request.Form["g-recaptcha-response"].ToString();
         if (!await _recaptcha.ValidateAsync(captchaToken))
             return Fail("reCAPTCHA verification failed. Please try again.");
 
+        // Every outcome below gives the same reply, so the form cannot be used to learn who is subscribed.
+        // Whether a mail is actually sent depends on the member's state and on SignupLimit.MailsPerEmail.
+        const string Sent = "Almost there! Check your inbox to confirm your subscription.";
         var existing = await _members.GetByEmailAsync(email);
         // Someone who left, or whose address once bounced, can join again: they confirm afresh, like anyone new.
         // (They used to be told a confirmation "was already sent" and could never return.)
         if (existing is { Status: "unsubscribed" or Blog.Core.Services.SmtpBounce.BouncedStatus })
         {
+            if (!limit.AllowMail(existing.Email, now)) return Ok(Sent);
             var token = await _members.RestartAsync(existing.Id);
             var site = (await _settings.GetSettingsAsync(await GetOwnerIdAsync())).SiteName ?? "Blog";
-            await _email.SendAsync(email, existing.Name ?? email, $"Confirm your subscription to {site}",
-                BuildConfirmEmail(site, $"{Request.Scheme}://{Request.Host}/newsletter/confirm/{token}", existing.Name));
-            return Ok("Almost done! Check your inbox to confirm your subscription.");
+            // To the stored address, not the typed one: the lookup matches look-alike addresses under the
+            // database collation, and the link re-subscribes the stored member.
+            await _email.SendAsync(existing.Email, existing.Name ?? existing.Email, $"Confirm your subscription to {site}",
+                BuildConfirmEmail(site, $"{origin}/newsletter/confirm/{token}", existing.Name));
+            return Ok(Sent);
         }
         if (existing != null)
         {
-            var dupMsg = existing.Status == "confirmed"
-                ? "You're already subscribed!"
-                : "Check your inbox — a confirmation email was already sent.";
-            return Ok(dupMsg);
+            // Already confirmed: nothing to send. Still waiting: the same link again (it may have been lost),
+            // within the per-address mail limit. Either way the reply is the one a new reader gets.
+            if (existing.Status != "confirmed" && !string.IsNullOrEmpty(existing.ConfirmToken) && limit.AllowMail(existing.Email, now))
+            {
+                var site = (await _settings.GetSettingsAsync(await GetOwnerIdAsync())).SiteName ?? "Blog";
+                await _email.SendAsync(existing.Email, existing.Name ?? existing.Email, $"Confirm your subscription to {site}",
+                    BuildConfirmEmail(site, $"{origin}/newsletter/confirm/{existing.ConfirmToken}", existing.Name));
+            }
+            return Ok(Sent);
         }
 
         var member = new Member
@@ -108,17 +135,17 @@ public class NewsletterController : Controller
             SourcePath = Blog.Core.Services.SignupSource.FromReferer(Request.Headers.Referer.ToString(), Request.Host.Value)
         };
         await _members.CreateAsync(member);
+        if (!limit.AllowMail(email, now)) return Ok(Sent);
 
         var ownerId = await GetOwnerIdAsync();
         var siteSettings = await _settings.GetSettingsAsync(ownerId);
-        var baseUrl = $"{Request.Scheme}://{Request.Host}";
-        var confirmUrl = $"{baseUrl}/newsletter/confirm/{member.ConfirmToken}";
+        var confirmUrl = $"{origin}/newsletter/confirm/{member.ConfirmToken}";
 
         var siteName = siteSettings.SiteName ?? "Blog";
         var html = BuildConfirmEmail(siteName, confirmUrl, name);
         await _email.SendAsync(email, name ?? email, $"Confirm your subscription to {siteName}", html);
 
-        return Ok("Almost there! Check your inbox to confirm your subscription.");
+        return Ok(Sent);
     }
 
     [HttpGet("confirm/{token}")]
@@ -137,9 +164,13 @@ public class NewsletterController : Controller
         var ownerId = await GetOwnerIdAsync();
         var siteSettings = await _settings.GetSettingsAsync(ownerId);
         var siteName = siteSettings.SiteName ?? "Blog";
-        var unsubUrl = $"{Request.Scheme}://{Request.Host}/newsletter/unsubscribe/{member.UnsubscribeToken}";
-        var html = BuildWelcomeEmail(siteName, member.Name ?? member.Email, unsubUrl);
-        await _email.SendAsync(member.Email, member.Name ?? member.Email, $"Welcome to {siteName}!", html);
+        // The welcome mail carries an unsubscribe link, so it too needs an address the site trusts.
+        if (Blog.Web.Services.SiteOrigin.For(HttpContext) is { } origin)
+        {
+            var unsubUrl = $"{origin}/newsletter/unsubscribe/{member.UnsubscribeToken}";
+            var html = BuildWelcomeEmail(siteName, member.Name ?? member.Email, unsubUrl);
+            await _email.SendAsync(member.Email, member.Name ?? member.Email, $"Welcome to {siteName}!", html);
+        }
 
         return View("NewsletterResult", new NewsletterResultViewModel($"You're confirmed! Welcome to {siteName}.", true));
     }

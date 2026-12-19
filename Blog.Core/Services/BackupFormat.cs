@@ -84,6 +84,7 @@ public static class BackupFormat
         new BackupTable("Jobs",                BackupTableRole.Excluded, "scheduler ledger for this server"),
         new BackupTable("ScheduledScripts",    BackupTableRole.Excluded, "schedules for script files on this server; pinned ones are re-asserted from configuration"),
         new BackupTable("PasswordResetTokens", BackupTableRole.Excluded, "short-lived secrets"),
+        new BackupTable("EndedSessions",       BackupTableRole.Excluded, "sign-ins ended on this server; meaningless on another"),
         new BackupTable("ApiKeys",             BackupTableRole.Excluded, "credentials for this server; create new keys after a restore"),
         new BackupTable("SearchPerformance",   BackupTableRole.Excluded, "re-fetched from Search Console"),
         new BackupTable("WebhookDeliveries",   BackupTableRole.Excluded, "delivery log; replaying it would re-send events"),

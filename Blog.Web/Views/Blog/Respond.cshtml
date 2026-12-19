@@ -12,18 +12,18 @@
     var parentName = Model.Parent is null ? null : string.IsNullOrEmpty(Model.Parent.AuthorName) ? "Anonymous" : Model.Parent.AuthorName;
 }
 
-<div class="max-w-2xl mx-auto px-4 py-10" style="color: var(--foreground);">
+<div class="max-w-2xl mx-auto px-4 py-10" style="color: var(--fg);">
     <p class="text-sm mb-4"><a href="/@p.Slug#comments" class="underline">← Back to “@p.Title”</a></p>
     <h1 class="text-2xl font-medium mb-2">@(Model.Parent is null ? "Leave a comment" : $"Reply to {parentName}")</h1>
     @{ bool Bad(string field) => Model.Invalid?.Contains(field) == true; }
     @if (Model.Parent is not null)
     {
-        <blockquote class="mb-6 ps-4 text-sm" style="border-inline-start: 3px solid var(--border); color: var(--muted-foreground);">@Model.Parent.Content</blockquote>
+        <blockquote class="mb-6 ps-4 text-sm" style="border-inline-start: 3px solid var(--border); color: var(--fg-meta);">@Model.Parent.Content</blockquote>
     }
 
     @if (Model.Message is not null)
     {
-        <div class="mb-6 p-4 text-sm border border-dashed rounded-lg" role="@(Model.Sent ? "status" : "alert")" style="background: var(--muted); border-color: var(--border); color: var(--foreground);">
+        <div class="mb-6 p-4 text-sm border border-dashed rounded-lg" role="@(Model.Sent ? "status" : "alert")" style="background: var(--surface); border-color: var(--border); color: var(--fg);">
             @Model.Message
             @if (Model.Sent)
             {
@@ -45,14 +45,14 @@
                     <label class="block text-sm font-medium mb-1" for="respond-name">Name *</label>
                     <input type="text" id="respond-name" name="authorName" value="@Model.Name" required autocomplete="name"
                            aria-invalid="@(Bad("authorName") ? "true" : null)" aria-describedby="@(Bad("authorName") ? "respond-name-error" : null)"
-                           class="w-full px-4 py-2 border rounded-md" style="background: var(--background); border-color: var(--border); color: var(--foreground);" />
+                           class="w-full px-4 py-2 border rounded-md" style="background: var(--bg); border-color: var(--border); color: var(--fg);" />
                     @if (Bad("authorName")) { <p id="respond-name-error" class="ink-form-field-error text-sm">Enter your name.</p> }
                 </div>
                 <div>
                     <label class="block text-sm font-medium mb-1" for="respond-email">Email *</label>
                     <input type="email" id="respond-email" name="authorEmail" value="@Model.Email" required autocomplete="email"
                            aria-invalid="@(Bad("authorEmail") ? "true" : null)" aria-describedby="@(Bad("authorEmail") ? "respond-email-error" : null)"
-                           class="w-full px-4 py-2 border rounded-md" style="background: var(--background); border-color: var(--border); color: var(--foreground);" />
+                           class="w-full px-4 py-2 border rounded-md" style="background: var(--bg); border-color: var(--border); color: var(--fg);" />
                     @if (Bad("authorEmail")) { <p id="respond-email-error" class="ink-form-field-error text-sm">Enter your email address.</p> }
                 </div>
             </div>
@@ -60,14 +60,14 @@
                 <label class="block text-sm font-medium mb-1" for="respond-content">@(Model.Parent is null ? "Comment" : "Reply") *</label>
                 <textarea id="respond-content" name="content" rows="6" required class="w-full px-4 py-2 border rounded-md resize-y"
                           aria-invalid="@(Bad("content") ? "true" : null)" aria-describedby="@(Bad("content") ? "respond-content-error" : null)"
-                          style="background: var(--background); border-color: var(--border); color: var(--foreground);">@Model.Content</textarea>
+                          style="background: var(--bg); border-color: var(--border); color: var(--fg);">@Model.Content</textarea>
                 @if (Bad("content")) { <p id="respond-content-error" class="ink-form-field-error text-sm">Write your @(Model.Parent is null ? "comment" : "reply").</p> }
             </div>
             @if (!string.IsNullOrEmpty(reCaptchaSiteKey))
             {
                 <div class="g-recaptcha" data-sitekey="@reCaptchaSiteKey"></div>
             }
-            <button type="submit" class="px-6 py-2.5 font-medium text-sm rounded-md" style="background: var(--primary); color: var(--primary-foreground);">
+            <button type="submit" class="px-6 py-2.5 font-medium text-sm rounded-md" style="background: var(--fg); color: var(--bg);">
                 @(Model.Parent is null ? "Post comment" : "Post reply")
             </button>
         </form>

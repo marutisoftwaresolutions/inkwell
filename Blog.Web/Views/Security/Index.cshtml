@@ -298,12 +298,25 @@
             <label class="flex items-start gap-2 text-sm md:col-span-3">
                 <input type="checkbox" name="trustProxyHeaders" value="true" checked="@settings.FirewallTrustProxyHeaders" class="desk-checkbox mt-0.5" />
                 <span>
-                    <strong>Trust proxy headers (CF-Connecting-IP / X-Forwarded-For)</strong>
+                    <strong>Trust proxy headers (X-Forwarded-For)</strong>
                     <span class="block text-muted-foreground">
-                        Enable only when the site sits behind Cloudflare or another trusted proxy — otherwise a client can forge its address.
+                        Switch on only when the site sits behind Cloudflare or another proxy you control. Without one, a visitor can write this header themselves and pass as any address.
                     </span>
                 </span>
             </label>
+
+            <div class="md:col-span-3">
+                <label for="proxyHops" class="desk-label">Proxies in front of the site</label>
+                <select id="proxyHops" name="proxyHops" class="desk-select max-w-xs" aria-describedby="proxyHopsHint">
+                    @for (var hops = Blog.Web.Services.Security.FirewallOptions.MinProxyHops; hops <= Blog.Web.Services.Security.FirewallOptions.MaxProxyHops; hops++)
+                    {
+                        <option value="@hops" selected="@(Math.Clamp(settings.FirewallProxyHops, 1, 5) == hops)">@hops@(hops == 1 ? " (Cloudflare alone, or one reverse proxy)" : hops == 2 ? " (for example a CDN and a local proxy)" : "")</option>
+                    }
+                </select>
+                <p id="proxyHopsHint" class="desk-hint">
+                    Used only when proxy headers are trusted. The visitor's address is read that many entries from the end of the header, which is the part your own proxies wrote. Too low and every visitor appears to be your outer proxy; too high and a visitor can choose their own address.
+                </p>
+            </div>
 
             <label class="desk-label md:col-span-3">
                 Never-block list

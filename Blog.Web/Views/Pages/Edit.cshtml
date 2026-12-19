@@ -259,8 +259,8 @@
     });
     document.getElementById('pageForm').addEventListener('submit', function() { document.getElementById('pageContent').value = builder.extract(); });
 
-    // ── SLUG ──
-    document.getElementById('slugInput').addEventListener('input', function() { this.dataset.manual='true'; this.value=this.value.toLowerCase().replace(/[^a-z0-9\s-]/g,'').replace(/[\s_]+/g,'-').replace(/-+/g,'-').replace(/^-+|-+$/g,''); });
+    // ── SLUG ── an existing page keeps its address when its title changes (InkwellDesk.bindSlug)
+    document.addEventListener('DOMContentLoaded', function () { InkwellDesk.bindSlug(document.getElementById('slugInput'), { follow: false }); });
 
     // ── PUBLISH ──
     document.getElementById('publishBtn').addEventListener('click', () => { InkwellDialog.confirm({ title: 'Ready to publish?', body: window.pagePublishBody, action: 'Publish page', tone: 'neutral' }).then(ok => { if (ok) window.confirmPublish(); }); });

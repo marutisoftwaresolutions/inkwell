@@ -7,7 +7,7 @@ using Blog.Infrastructure.Data;
 namespace Blog.Web.Services.Backups;
 
 /// <summary>Where backups live and where media is read from and restored to.</summary>
-public sealed record BackupPaths(string Folder, string UploadsRoot, int Keep);
+public sealed record BackupPaths(string Folder, string UploadsRoot, int Keep, int EveryDays = 0);
 
 /// <summary>One backup file in the backups folder, with its manifest when it could be read.</summary>
 public sealed record BackupFile(string Name, long SizeBytes, DateTime CreatedAtUtc, BackupManifest? Manifest, string? Problem);

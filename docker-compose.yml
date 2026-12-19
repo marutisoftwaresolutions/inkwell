@@ -13,12 +13,26 @@
 # enable below: nothing but Caddy can ever reach the app container. For local evaluation without a
 # domain or TLS, uncomment the `ports:` line under `app` and drop the `caddy` service.
 
+# Every service keeps at most 50 MB of its own console log (5 files of 10 MB). Docker's default keeps all of it,
+# so a busy site's log grew until the disk was full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
+      # Express is free for production use, with limits (10 GB per database, about 1.4 GB of memory for data).
+      # Without a value the image runs Developer edition, which Microsoft licenses for development and test
+      # only. The edition is chosen when the database volume is first set up; see .env.example to change it.
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      # SQL Server otherwise takes 80% of the server's memory and leaves the app and Caddy too little.
+      MSSQL_MEMORY_LIMIT_MB: ${MSSQL_MEMORY_LIMIT_MB:-1024}
     volumes:
       - db-data:/var/opt/mssql
     healthcheck:
@@ -28,9 +42,12 @@ services:
       retries: 10
       start_period: 30s
     restart: unless-stopped
+    logging: *logging
 
   # One-shot: a new SQL Server container has no `blog` database, and the app cannot connect to one
-  # that does not exist. Creates it if missing, then applies init.sql (idempotent, UTF-8).
+  # that does not exist. Creates it if missing, applies init.sql (idempotent, UTF-8), then creates or updates
+  # the app's own login, inkwell_app, which owns the blog database and nothing else. The app never signs in as
+  # sa: a flaw in the app (or a leaked connection string) then reaches one database, not the whole server.
   db-init:
     image: mcr.microsoft.com/mssql/server:2022-latest
     depends_on:
@@ -38,6 +55,8 @@ services:
         condition: service_healthy
     environment:
       SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?set MSSQL_SA_PASSWORD in .env}
+      # sqlcmd reads environment variables as scripting variables, so the password never appears on a command line.
+      MSSQL_APP_PASSWORD: ${MSSQL_APP_PASSWORD:?set MSSQL_APP_PASSWORD in .env (the app's own database password)}
     volumes:
       - ./DBScripts:/scripts:ro
     entrypoint: ["/bin/bash", "-c"]
@@ -46,7 +65,20 @@ services:
         set -e
         /opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b -Q "IF DB_ID(N'blog') IS NULL CREATE DATABASE [blog];"
         /opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b -I -f 65001 -d blog -i /scripts/init.sql
+        cat > /tmp/app-login.sql <<'SQL'
+        IF SUSER_ID(N'inkwell_app') IS NULL
+            CREATE LOGIN [inkwell_app] WITH PASSWORD = N'$(MSSQL_APP_PASSWORD)', DEFAULT_DATABASE = [blog], CHECK_POLICY = ON;
+        ELSE
+            ALTER LOGIN [inkwell_app] WITH PASSWORD = N'$(MSSQL_APP_PASSWORD)';
+        GO
+        USE [blog];
+        IF USER_ID(N'inkwell_app') IS NULL CREATE USER [inkwell_app] FOR LOGIN [inkwell_app];
+        ALTER ROLE db_owner ADD MEMBER [inkwell_app];
+        GO
+        SQL
+        /opt/mssql-tools18/bin/sqlcmd -S db -U sa -C -b -d master -i /tmp/app-login.sql
     restart: "no"
+    logging: *logging
 
   app:
     build: .
@@ -54,7 +86,8 @@ services:
       db-init:
         condition: service_completed_successfully
     environment:
-      ConnectionStrings__DefaultConnection: "Server=db;Database=blog;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;"
+      # The app's own login (created by db-init), never sa.
+      ConnectionStrings__DefaultConnection: "Server=db;Database=blog;User Id=inkwell_app;Password=${MSSQL_APP_PASSWORD:?set MSSQL_APP_PASSWORD in .env};TrustServerCertificate=True;"
       DeploymentMode: SelfHosted
       CanonicalHost: ${DOMAIN}
       ReverseProxy__TrustForwardedHeaders: "true"
@@ -65,9 +98,13 @@ services:
       - app-keys:/data/keys
       - app-uploads:/app/wwwroot/uploads
       - app-ogcache:/app/wwwroot/og-cache
+      # Backups, scheduled SQL scripts and export files live under App_Data. Without a volume they were inside
+      # the container, and rebuilding it (the README's own .NET update step) deleted every backup.
+      - app-data:/app/App_Data
     # ports:
     #   - "8080:8080"   # only for local evaluation WITHOUT Caddy — see the note above
     restart: unless-stopped
+    logging: *logging
 
   caddy:
     image: caddy:2
@@ -83,11 +120,13 @@ services:
     environment:
       DOMAIN: ${DOMAIN:?set DOMAIN in .env}
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   db-data:
   app-keys:
   app-uploads:
   app-ogcache:
+  app-data:
   caddy-data:
   caddy-config:

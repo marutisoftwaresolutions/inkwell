@@ -14,4 +14,16 @@ public interface IErrorLogRepository
         int page, int pageSize, int? statusCode = null, string? search = null);
 
     Task<ErrorStats> GetStatsAsync();
+
+    /// <summary>
+    /// Writes signatures collected in memory (ErrorLogRecorder): each is added, or its count raised by how many
+    /// times it was seen, in one connection. Returns how many signatures were new.
+    /// </summary>
+    Task<int> RecordBatchAsync(IReadOnlyList<ErrorLogBatchItem> items);
+
+    /// <summary>Removes signatures last seen before the cut-off, in short batches, stopping when the budget is spent. Returns the rows removed.</summary>
+    Task<int> PruneAsync(DateTime lastSeenBeforeUtc, TimeSpan budget);
 }
+
+/// <summary>One error signature as collected in memory: its latest details, how often it was seen, and when first and last.</summary>
+public sealed record ErrorLogBatchItem(ErrorLog Entry, int Count, DateTime FirstSeenUtc, DateTime LastSeenUtc);

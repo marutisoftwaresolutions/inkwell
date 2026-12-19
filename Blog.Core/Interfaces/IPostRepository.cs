@@ -32,6 +32,22 @@ public class PostFilter
     public bool RankBySearch { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 20;
+    /// <summary>
+    /// How much of each post to load. Listing pages show a title, an excerpt and a picture, never the article, and
+    /// the sitemap needs only addresses and dates; until 2026-12-13 both loaded every column of every post, the
+    /// whole article twice over (HTML and Markdown) included, 5,000 at a time for the sitemap.
+    /// </summary>
+    public PostColumns Columns { get; set; } = PostColumns.All;
+}
+
+public enum PostColumns
+{
+    /// <summary>Every column. The feed, llms-full.txt, the Desk and anything that renders or exports the article.</summary>
+    All,
+    /// <summary>Everything but the article itself (HTML and Markdown): listing pages and archives.</summary>
+    WithoutBody,
+    /// <summary>Id, slug, title, dates and pictures only, with no comment count, categories or tags: the sitemap.</summary>
+    UrlsOnly,
 }
 
 public interface IPostRepository
@@ -74,7 +90,11 @@ public interface IPostRepository
     Task<int> AddViewCountsAsync(IReadOnlyList<Blog.Core.Services.PostViewCount> counts);
     Task<bool> SlugExistsAsync(string slug, Guid? excludeId = null);
     Task<int> GetTotalCountAsync(PostStatus? status = null, Guid? authorId = null);
-    Task<int> GetViewsTodayAsync(Guid? authorId = null);
+    /// <summary>
+    /// The published, listed posts readers have opened most, most-read first (ties: newest first). Only the
+    /// columns a short list shows: id, title, slug, feature image, dates and the count.
+    /// </summary>
+    Task<List<Post>> GetMostReadAsync(int count, Guid? authorId = null);
     Task<List<Post>> GetRecentPostsAsync(int count = 5, Guid? authorId = null);
     Task AssignCategoriesAsync(Guid postId, List<Guid> categoryIds);
     Task AssignTagsAsync(Guid postId, List<Guid> tagIds);

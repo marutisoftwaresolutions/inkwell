@@ -1,4 +1,9 @@
 @model Blog.Core.Domain.Post
+@inject Blog.Web.Services.SiteScope SiteScope
+@{
+    // The shared categories and tags are managed by Admins and Editors on a self-hosted site (SiteScopeRules).
+    var manageTaxonomy = Blog.Core.Services.SiteScopeRules.MayManageSharedTaxonomy(SiteScope.IsCloudMode, User.IsInRole("Admin") || User.IsInRole("Editor"));
+}
 @{
     Layout = "_AdminLayout";
     ViewData["HideHeader"] = true; // the editor carries its own toolbar; the layout breadcrumb still names the page
@@ -81,6 +86,10 @@
                     <div>
                         <label class="block text-sm font-medium mb-1">URL Slug</label>
                         <input type="text" name="Slug" id="slugInput" value="@Model.Slug" placeholder="auto-generated" class="w-full px-3 py-2 bg-background border border-input rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                        @if (ViewData.ModelState.TryGetValue("Slug", out var slugState) && slugState.Errors.Count > 0)
+                        {
+                            <p class="desk-error" role="alert">@slugState.Errors[0].ErrorMessage</p>
+                        }
                     </div>
 
                     <!-- Summary -->
@@ -137,14 +146,17 @@
                                     <div class="p-2 text-xs text-muted-foreground text-center">No categories found.</div>
                                 </template>
                             </div>
-                            <div class="p-2 border-t border-border bg-muted/30">
-                                <a href="/admin/categories" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
-                                    Manage Categories
-                                    <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-                                    </div>
-                                </a>
-                            </div>
+                            @if (manageTaxonomy)
+                            {
+                                <div class="p-2 border-t border-border bg-muted/30">
+                                    <a href="/admin/categories" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
+                                        Manage Categories
+                                        <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+                                        </div>
+                                    </a>
+                                </div>
+                            }
                         </div>
                     </div>
 
@@ -195,14 +207,17 @@
                                     <div class="p-2 text-xs text-muted-foreground text-center" x-show="!search">No tags found.</div>
                                 </template>
                             </div>
-                            <div class="p-2 border-t border-border bg-muted/30">
-                                <a href="/admin/tags" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
-                                    Manage Tags
-                                    <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
-                                    </div>
-                                </a>
-                            </div>
+                            @if (manageTaxonomy)
+                            {
+                                <div class="p-2 border-t border-border bg-muted/30">
+                                    <a href="/admin/tags" target="_blank" class="group flex items-center justify-between px-2 py-1.5 text-xs font-medium rounded-md transition-colors text-muted-foreground hover:text-foreground">
+                                        Manage Tags
+                                        <div class="w-5 h-5 rounded border border-input flex items-center justify-center bg-background shrink-0 text-muted-foreground group-hover:bg-primary group-hover:border-primary group-hover:text-primary-foreground transition-all duration-200">
+                                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="7" y1="17" x2="17" y2="7"></line><polyline points="7 7 17 7 17 17"></polyline></svg>
+                                        </div>
+                                    </a>
+                                </div>
+                            }
                         </div>
                     </div>
 
@@ -585,23 +600,11 @@
         window.InkwellQuill = { get: function () { return quill.root.innerHTML; }, set: function (html) { quill.setContents([]); quill.clipboard.dangerouslyPasteHTML(0, html); } };
 
 
-        // Auto Slug (Kebab-case)
-        document.getElementById('postTitle').addEventListener('input', function() {
-            const slugInput = document.getElementById('slugInput');
-            const slug = this.value.toLowerCase()
-                .replace(/[^a-z0-9\s-]/g, '')
-                .replace(/[\s_]+/g, '-')
-                .replace(/-+/g, '-')
-                .replace(/^-+|-+$/g, '');
-            slugInput.value = slug;
-        });
-
-        document.getElementById('slugInput').addEventListener('input', function() {
-             this.value = this.value.toLowerCase()
-                .replace(/[^a-z0-9\s-]/g, '')
-                .replace(/[\s_]+/g, '-')
-                .replace(/-+/g, '-')
-                .replace(/^-+|-+$/g, '');
+        // The address follows the title until the author types one of their own (shared behaviour: InkwellDesk.bindSlug).
+        document.addEventListener('DOMContentLoaded', function () {
+            var slug = document.getElementById('slugInput');
+            if (slug && slug.value) slug.dataset.manual = 'true';   // came back from a refused save with an address already chosen
+            InkwellDesk.bindSlug(slug, { source: document.getElementById('postTitle'), follow: true });
         });
 
         // Publish logic

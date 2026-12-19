@@ -9,7 +9,22 @@ public class CategoryRepository : ICategoryRepository
     private readonly DapperContext _ctx;
     public CategoryRepository(DapperContext ctx) => _ctx = ctx;
 
-    public async Task<List<Category>> GetAllAsync(Guid authorId)
+    // Per-request memo. Repositories are registered per request (scoped), so this never outlives one request or crosses
+    // users. A public page asked for the categories more than once several times (the controller, the layout, the navbar and the footer
+    // each did); now the first asks the database and the rest reuse it. Any write through this repository clears it.
+    // Each caller gets its own list, so adding to or removing from it changes nothing for the next.
+    private readonly Dictionary<(Guid, bool), List<Category>> _lists = new();
+    private void Changed() => _lists.Clear();
+
+    private async Task<List<Category>> Memo(Guid authorId, bool publicOnly, Func<Task<List<Category>>> load)
+    {
+        if (!_lists.TryGetValue((authorId, publicOnly), out var list)) _lists[(authorId, publicOnly)] = list = await load();
+        return new List<Category>(list);
+    }
+
+    public Task<List<Category>> GetAllAsync(Guid authorId) => Memo(authorId, false, () => GetAllAsyncUncached(authorId));
+
+    private async Task<List<Category>> GetAllAsyncUncached(Guid authorId)
     {
         using var conn = _ctx.CreateConnection();
         var sql = @"
@@ -27,7 +42,9 @@ public class CategoryRepository : ICategoryRepository
     /// Categories carrying at least one PUBLISHED post, with that published count. Reader-facing
     /// counterpart to <see cref="GetAllAsync"/>, which keeps empty categories and counts drafts.
     /// </summary>
-    public async Task<List<Category>> GetPublicAsync(Guid authorId)
+    public Task<List<Category>> GetPublicAsync(Guid authorId) => Memo(authorId, true, () => GetPublicAsyncUncached(authorId));
+
+    private async Task<List<Category>> GetPublicAsyncUncached(Guid authorId)
     {
         using var conn = _ctx.CreateConnection();
         var sql = @"
@@ -57,6 +74,7 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task<Guid> CreateAsync(Category category)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         if (category.Id == Guid.Empty) category.Id = Guid.NewGuid();
         return await conn.ExecuteScalarAsync<Guid>(@"
@@ -68,6 +86,7 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task UpdateAsync(Category category)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync(
             "UPDATE Categories SET Name=@Name, Slug=@Slug WHERE Id=@Id AND AuthorId=@AuthorId",
@@ -76,18 +95,21 @@ public class CategoryRepository : ICategoryRepository
 
     public async Task SetParentAsync(Guid id, Guid authorId, Guid? parentId)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync("UPDATE Categories SET ParentId = @parentId WHERE Id = @id AND AuthorId = @authorId", new { id, authorId, parentId });
     }
 
     public async Task SetDescriptionAsync(Guid id, Guid authorId, string? description)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         await conn.ExecuteAsync("UPDATE Categories SET Description = @description WHERE Id = @id AND AuthorId = @authorId", new { id, authorId, description });
     }
 
     public async Task DeleteAsync(Guid id, Guid authorId)
     {
+        Changed();
         using var conn = _ctx.CreateConnection();
         // The categories beneath it move up to where it was, so none is left pointing at a category that is gone.
         await conn.ExecuteAsync(@"

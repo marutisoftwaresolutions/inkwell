@@ -9,26 +9,26 @@
         {
             <a href="/category/@Model.Categories.First().Slug"
                class="text-[10px] font-black uppercase tracking-[0.2em] hover:opacity-60"
-               style="color: var(--primary);">
+               style="color: var(--link);">
                 @Model.Categories.First().Name
             </a>
         }
         <h2 class="text-xl md:text-2xl font-bold leading-snug group-hover:opacity-60 transition-opacity">
-            <a href="/@Model.Slug" style="color: var(--card-foreground);">@Model.Title</a>
+            <a href="/@Model.Slug" style="color: var(--fg);">@Model.Title</a>
         </h2>
         @if (!string.IsNullOrEmpty(Model.MetaDescription))
         {
-            <p class="text-sm leading-relaxed line-clamp-2" style="color: var(--muted-foreground);">@Model.MetaDescription</p>
+            <p class="text-sm leading-relaxed line-clamp-2" style="color: var(--fg-meta);">@Model.MetaDescription</p>
         }
     </div>
     <div class="flex-shrink-0 text-right flex flex-col items-end gap-1">
-        <time class="text-xs font-mono font-semibold uppercase tracking-wider" style="color: var(--muted-foreground);">
+        <time class="text-xs font-mono font-semibold uppercase tracking-wider" style="color: var(--fg-meta);">
             @Dates.MonthDay(Model.PublishedAt)
         </time>
-        <time class="text-2xl font-black leading-none" style="color: var(--border);">
+        <time class="text-2xl font-black leading-none" style="color: var(--fg-meta);">
             @Dates.YearOf(Model.PublishedAt)
         </time>
         <a href="/@Model.Slug" class="text-xs mt-2 font-bold uppercase tracking-widest underline underline-offset-2 hover:opacity-50"
-           style="color: var(--primary);">Read →</a>
+           style="color: var(--link);">Read →</a>
     </div>
 </article>

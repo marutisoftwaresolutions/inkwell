@@ -125,20 +125,8 @@
 </div>
 
 <script>
-    document.getElementById('catName').addEventListener('input', function() {
-        const slugInput = document.getElementById('catSlug');
-        slugInput.value = this.value.toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
-    });
-
-    document.getElementById('catSlug').addEventListener('input', function() {
-        this.value = this.value.toLowerCase()
-            .replace(/[^a-z0-9\s-]/g, '')
-            .replace(/[\s_]+/g, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-+|-+$/g, '');
+    // The address follows the name until one is typed (InkwellDesk.bindSlug).
+    document.addEventListener('DOMContentLoaded', function () {
+        InkwellDesk.bindSlug(document.getElementById('catSlug'), { source: document.getElementById('catName'), follow: true });
     });
 </script>

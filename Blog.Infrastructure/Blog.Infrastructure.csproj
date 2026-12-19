@@ -8,11 +8,15 @@
     <PackageReference Include="Dapper" Version="2.1.89" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.1" />
     <!-- Not used directly. Microsoft.Data.SqlClient 7.1.1 brings in 9.0.18, which has two published
-         denial-of-service advisories (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7); 9.0.21 is the fixed
-         version. Remove this line once SqlClient depends on a fixed version itself. -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.21" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.14" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.14" />
+         denial-of-service advisories (GHSA-846f-f764-76mx, GHSA-2fmv-rv2c-59x7); 9.0.21 is the first fixed
+         version (kept on the newest 9.0 patch, 9.0.23 on 2026-11-29). Remove this line once SqlClient depends on a fixed version itself. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="9.0.23" />
+    <!-- Not used directly either. SqlClient 7.1.1 and its IdentityModel packages bring in 10.0.2, covered by the
+         .NET denial-of-service advisory GHSA-jhxf-6qff-p2jg (published 2026-12-10, affects 10.0.0 to 10.0.15);
+         10.0.16 is the fixed version. Remove once SqlClient depends on a fixed version itself. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -22,7 +26,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Migrations\*.sql" />
     <!-- One source for the reference catalogs (ADR-0027): MigrationService seeds from the dated script itself. -->
     <EmbeddedResource Include="..\DBScripts\2026-10-05_create-and-seed-countries-timezones-date-locales.sql" LogicalName="Blog.Infrastructure.ReferenceData.sql" />
     <!-- The complete schema, applied by DatabaseBootstrapper when the database is empty (first run). -->

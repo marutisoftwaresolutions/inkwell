@@ -5,6 +5,7 @@
     ViewData["Description"] = $"What we found in {Model.FileName}. Choose what to bring in before anything is written.";
     var counts = ViewBag.Counts as Dictionary<Blog.Core.Domain.ImportItemType, int> ?? new();
     int Count(Blog.Core.Domain.ImportItemType t) => counts.TryGetValue(t, out var c) ? c : 0;
+    var warnings = ViewBag.Warnings as IReadOnlyList<string> ?? Array.Empty<string>();
 }
 
 @section PageActions {
@@ -29,6 +30,23 @@
             </div>
         }
     </div>
+
+    @if (warnings.Count > 0)
+    {
+        <!-- What the importer noticed about this export -->
+        <section id="import-warnings" role="status" aria-labelledby="import-warnings-title" class="desk-card p-4 flex gap-3">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tone-warn shrink-0 mt-1" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div>
+                <h2 id="import-warnings-title" class="font-medium">Before you import</h2>
+                <ul class="space-y-1 text-sm mt-1">
+                    @foreach (var w in warnings)
+                    {
+                        <li>@w</li>
+                    }
+                </ul>
+            </div>
+        </section>
+    }
 
     <!-- Selection form -->
     <form method="post" action="/admin/import/configure/@Model.Id" class="desk-card p-5 space-y-5">

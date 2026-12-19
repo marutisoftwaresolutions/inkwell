@@ -51,7 +51,7 @@
 
     register('heading', {
         title: 'Heading', order: 90,
-        template: function () { return '<h2 contenteditable="true" style="font-size:1.8rem;font-weight:700;color:var(--foreground);">Your heading here</h2>'; },
+        template: function () { return '<h2 contenteditable="true" style="font-size:1.8rem;font-weight:700;color:var(--fg, var(--foreground));">Your heading here</h2>'; },
         settings: function (b) {
             var h = b.querySelector('h1,h2,h3,h4,h5,h6');
             return '<div class="setting-field"><label>Heading text</label><input type="text" value="' + esc(h && h.textContent) + '" oninput="updateBlockText(this.value, \'h1,h2,h3,h4,h5,h6\')" /></div>' +
@@ -65,7 +65,7 @@
 
     register('text', {
         title: 'Text', order: 95,
-        template: function () { return '<p contenteditable="true" style="font-size:1rem;line-height:1.8;color:var(--foreground);">Click to edit this text block.</p>'; },
+        template: function () { return '<p contenteditable="true" style="font-size:1rem;line-height:1.8;color:var(--fg, var(--foreground));">Click to edit this text block.</p>'; },
         settings: function (b) {
             var p = b.querySelector('p');
             return '<div class="setting-field"><label>Text</label><textarea rows="3" oninput="updateBlockText(this.value, \'p\')">' + esc(p && p.textContent) + '</textarea></div>' +
@@ -307,8 +307,9 @@
     window.updateBtnUrl = function (v) { var a = q('.comp-button a'); if (a) a.href = v; };
     window.updateBtnStyle = function (v) {
         var a = q('.comp-button a'); if (!a) return;
-        if (v === 'outline') { a.style.background = 'transparent'; a.style.border = '2px solid var(--primary)'; a.style.color = 'var(--primary)'; }
-        else { a.style.background = 'var(--primary)'; a.style.border = 'none'; a.style.color = 'var(--primary-foreground)'; }
+        // Preset tokens first (reader page), Desk tokens as the fallback (the editor canvas has no preset tokens).
+        if (v === 'outline') { a.style.background = 'transparent'; a.style.border = '2px solid var(--link, var(--primary))'; a.style.color = 'var(--link, var(--primary))'; }
+        else { a.style.background = 'var(--fg, var(--primary))'; a.style.border = 'none'; a.style.color = 'var(--bg, var(--primary-foreground))'; }
     };
     window.updateImgSize = function (v) { var img = q('.comp-image img'); if (img) { img.style.width = v; img.style.margin = v === '100%' ? '0' : '0 auto'; img.style.display = 'block'; } };
     window.updateImgAlt = function (v) { var img = q('.comp-image img'); if (img) img.alt = v; };

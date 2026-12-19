@@ -18,7 +18,7 @@ jobs:
 
       - name: Write a throwaway .env
         run: |
-          printf 'DOMAIN=localhost\nMSSQL_SA_PASSWORD=Ci-%s-Aa1!\n' "$(openssl rand -hex 12)" > .env
+          printf 'DOMAIN=localhost\nMSSQL_SA_PASSWORD=Ci-%s-Aa1!\nMSSQL_APP_PASSWORD=App-%s-Bb2!\n' "$(openssl rand -hex 12)" "$(openssl rand -hex 12)" > .env
 
       - name: Build the image
         run: docker compose build app
@@ -39,6 +39,12 @@ jobs:
           done
           echo "The app did not become healthy in 5 minutes."; exit 1
 
+      # Which .NET patch level the image built from this commit carries (the base image tag floats on 10.0).
+      - name: Record the .NET runtime in the image
+        run: |
+          docker compose exec -T app dotnet --list-runtimes | tee runtime.txt
+          grep 'Microsoft.AspNetCore.App 10\.' runtime.txt >> "$GITHUB_STEP_SUMMARY"
+
       - name: db-init succeeded and the schema is complete
         run: |
           test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq db-init)")" = "0"
@@ -55,7 +61,7 @@ jobs:
           code=$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/)
           echo "GET / -> $code"
           test "$code" -lt 500
-          if docker compose logs app | grep -q "Migration Error"; then echo "Migration failed on startup."; exit 1; fi
+          if docker compose logs app | grep -q "MigrationService: upgrade step failed"; then echo "A schema upgrade step failed on startup."; docker compose logs app | grep -A3 "upgrade step failed"; exit 1; fi
 
       - name: Logs on failure
         if: failure()

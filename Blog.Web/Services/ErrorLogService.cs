@@ -18,12 +18,14 @@ public sealed class ErrorLogService
     private readonly ISettingRepository _settings;
     private readonly IUserRepository _users;
     private readonly Blog.Web.Services.Security.IpFirewallService _firewall;
+    private readonly ErrorLogRecorder _buffer;
 
     public ErrorLogService(
         IErrorLogRepository repo, ILogger<ErrorLogService> log,
         IEmailService email, ISettingRepository settings, IUserRepository users,
-        Blog.Web.Services.Security.IpFirewallService firewall)
+        Blog.Web.Services.Security.IpFirewallService firewall, ErrorLogRecorder buffer)
     {
+        _buffer = buffer;
         _repo = repo;
         _log = log;
         _email = email;
@@ -64,6 +66,14 @@ public sealed class ErrorLogService
                 // Recorded so the Error Monitor can offer a one-click block for the offender.
                 LastIpAddress = Trim(_firewall.ResolveClientIp(ctx), 45),
             };
+            // A 4xx is counted in memory and written in a batch (ErrorLogRecorder): a scanner's thousands of made-up
+            // addresses must not each cost a database write. A server error is rare and may send an alert, so it is
+            // written at once.
+            if (statusCode < 500)
+            {
+                _buffer.Record(entry);
+                return;
+            }
             var isNew = await _repo.RecordAsync(entry);
 
             // Notify on a NEW server-error (5xx) signature only — repeats and 404 noise never email.
@@ -117,12 +127,15 @@ public sealed class ErrorLogService
     }
 
     // Collapse volatile path segments so similar URLs group together: GUIDs and numeric ids -> '#'.
+    private static readonly Regex GuidSegment = new(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.Compiled);
+    private static readonly Regex NumberSegment = new(@"\b\d+\b", RegexOptions.Compiled);
+
     private static string NormalizePath(string path)
     {
         path = path.ToLowerInvariant().Split('?')[0].TrimEnd('/');
         if (path.Length == 0) path = "/";
-        path = Regex.Replace(path, @"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "#");
-        path = Regex.Replace(path, @"\b\d+\b", "#");
+        path = GuidSegment.Replace(path, "#");
+        path = NumberSegment.Replace(path, "#");
         return path;
     }
 
