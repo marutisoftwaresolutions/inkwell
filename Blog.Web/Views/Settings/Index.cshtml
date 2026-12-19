@@ -299,7 +299,7 @@
                         <input asp-for="McpEnabled" type="checkbox" class="@checkCls" />
                         <div>
                             <label asp-for="McpEnabled" class="@labelCls">Let AI assistants connect (MCP)</label>
-                            <p class="@helpCls mt-1">Opens <code>/mcp</code>, a Model Context Protocol endpoint. An assistant such as Claude or ChatGPT can then read your content and write drafts, using a personal key each person creates under <a href="/account/api-keys" class="underline">API keys</a>. A key acts as its owner and never beyond the access ticked for it; publishing needs a key with the publish scope held by someone who may publish. Every change is in the audit trail under the key's name. While this is off, the address answers "not found".</p>
+                            <p class="@helpCls mt-1">Opens <code>/mcp</code>, a Model Context Protocol endpoint. An assistant such as Claude can then read your content and write drafts, using a personal key each person creates under <a href="/account/api-keys" class="underline">API keys</a>. An assistant that can sign in only with OAuth cannot connect. A key acts as its owner and never beyond the access ticked for it; publishing needs a key with the publish scope held by someone who may publish. Every change is in the audit trail under the key's name. While this is off, the address answers "not found".</p>
                         </div>
                     </div>
                 </div>

@@ -7,6 +7,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The MCP endpoint no longer claims to work with ChatGPT.** The README and Settings → AI assistants named ChatGPT as an assistant that can connect. Inkwell accepts only its own API keys on `/mcp`, and ChatGPT documents OAuth or no sign-in for MCP servers, with no way to send a fixed key. The text now says what an assistant needs. Wording only; the endpoint is unchanged.
+
 ## [1.1.1] — 2026-12-14
 
 ### Security
