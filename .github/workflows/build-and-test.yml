@@ -56,23 +56,26 @@ jobs:
         run: dotnet restore Blog.Tests/Blog.Tests.csproj
       - name: No package with a known vulnerability
         run: |
-          dotnet list Blog.Tests/Blog.Tests.csproj package --vulnerable --include-transitive | tee audit.txt
+          # Working files go to the runner's temp folder: RepositoryRootTests fails on anything unexpected at the
+          # repository root, and it runs later in this job.
+          dotnet list Blog.Tests/Blog.Tests.csproj package --vulnerable --include-transitive | tee "$RUNNER_TEMP/audit.txt"
+          cd "$RUNNER_TEMP"
           # Every advisory found must be one this project has looked at and written down, with the reason,
           # in .github/accepted-advisories.txt. Anything else, including a new advisory on a listed package,
           # fails the build.
           grep -oE 'GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}' audit.txt | sort -u > found.txt || true
-          grep -oE '^GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}' .github/accepted-advisories.txt | sort -u > accepted.txt || true
+          grep -oE '^GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}' "$GITHUB_WORKSPACE/.github/accepted-advisories.txt" | sort -u > accepted.txt || true
           comm -23 found.txt accepted.txt > unaccepted.txt
           if [ -s unaccepted.txt ]; then echo "Advisories that are not in .github/accepted-advisories.txt:"; cat unaccepted.txt; exit 1; fi
           echo "Accepted advisories still present: $(comm -12 found.txt accepted.txt | wc -l)"
       - name: Software bill of materials (CycloneDX)
         run: |
           dotnet tool install --global CycloneDX
-          dotnet-CycloneDX Blog.Web/Blog.Web.csproj --output sbom --json
+          dotnet-CycloneDX Blog.Web/Blog.Web.csproj --output "$RUNNER_TEMP/sbom" --json
       - uses: actions/upload-artifact@v4
         with:
           name: sbom
-          path: sbom
+          path: ${{ runner.temp }}/sbom
       - name: Build
         run: dotnet build Blog.Tests/Blog.Tests.csproj --no-restore -c Release
       - name: Test

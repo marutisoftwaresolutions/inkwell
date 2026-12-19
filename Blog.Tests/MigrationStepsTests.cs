@@ -115,6 +115,7 @@ public class MigrationStepsTests
     [Theory]
     [InlineData("Blog.Infrastructure", "Data", "MigrationService.cs")]
     [InlineData("DBScripts", "init.sql", "")]
+    [InlineData("DBScripts", "2026-10-05_create-and-seed-countries-timezones-date-locales.sql", "")]   // embedded: the startup upgrade runs it
     public void Every_table_the_schema_creates_is_in_the_dbo_schema(string folder, string file, string subFile)
     {
         // A host whose SQL user has another default schema (seen on shared hosting) would otherwise get
@@ -126,6 +127,19 @@ public class MigrationStepsTests
         var creates = System.Text.RegularExpressions.Regex.Matches(source, @"^[ \t]*CREATE TABLE (?!#)(\S+)", System.Text.RegularExpressions.RegexOptions.Multiline);
         Assert.NotEmpty(creates);
         Assert.All(creates, m => Assert.StartsWith("dbo.", m.Groups[1].Value));
+    }
+
+    [Fact]
+    public void Every_dated_script_since_v1_1_1_names_the_schema_of_the_tables_it_creates()
+    {
+        // Found by itself, so a new script cannot be forgotten. Older scripts stay as released.
+        var folder = Path.Combine(ListingHeadingSourceTests.RepoRoot(), "DBScripts");
+        var scripts = Directory.GetFiles(folder, "20*.sql").Where(f => string.CompareOrdinal(Path.GetFileName(f), "2026-12-13") >= 0).ToList();
+        Assert.NotEmpty(scripts);
+        var offenders = scripts.SelectMany(f => System.Text.RegularExpressions.Regex
+                .Matches(File.ReadAllText(f), @"^[ \t]*CREATE TABLE (?!#|dbo\.)(\S+)", System.Text.RegularExpressions.RegexOptions.Multiline)
+                .Select(m => Path.GetFileName(f) + ": " + m.Groups[1].Value)).ToList();
+        Assert.True(offenders.Count == 0, "Write CREATE TABLE dbo.<name> in: " + string.Join(", ", offenders));
     }
 
     [Fact]

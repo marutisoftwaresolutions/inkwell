@@ -21,7 +21,7 @@ SET NOCOUNT ON;
 
 IF OBJECT_ID('Countries', 'U') IS NULL
 BEGIN
-    CREATE TABLE Countries (
+    CREATE TABLE dbo.Countries (
         Code            CHAR(2)        NOT NULL CONSTRAINT PK_Countries PRIMARY KEY,
         Name            NVARCHAR(100)  NOT NULL,
         LikelyLocale    NVARCHAR(20)   NULL,
@@ -32,7 +32,7 @@ END
 
 IF OBJECT_ID('TimeZones', 'U') IS NULL
 BEGIN
-    CREATE TABLE TimeZones (
+    CREATE TABLE dbo.TimeZones (
         Id                    NVARCHAR(64)   NOT NULL CONSTRAINT PK_TimeZones PRIMARY KEY,
         CountryCode           CHAR(2)        NULL,
         WindowsId             NVARCHAR(64)   NULL,
@@ -47,7 +47,7 @@ END
 
 IF OBJECT_ID('DateLocales', 'U') IS NULL
 BEGIN
-    CREATE TABLE DateLocales (
+    CREATE TABLE dbo.DateLocales (
         Code             NVARCHAR(20)   NOT NULL CONSTRAINT PK_DateLocales PRIMARY KEY,
         CountryCode      CHAR(2)        NOT NULL,
         EnglishName      NVARCHAR(150)  NOT NULL,

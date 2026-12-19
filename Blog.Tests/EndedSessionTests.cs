@@ -109,7 +109,7 @@ public class EndedSessionTests : IClassFixture<WebApplicationFactory<Program>>
     {
         Assert.Contains("CREATE TABLE dbo.EndedSessions", Read("DBScripts", "init.sql"));
         Assert.Contains("CREATE TABLE dbo.EndedSessions", Read("Blog.Infrastructure", "Data", "MigrationService.cs"));
-        Assert.Contains("CREATE TABLE EndedSessions", Read("DBScripts", "2026-12-13_create-ended-sessions-table.sql"));
+        Assert.Contains("CREATE TABLE dbo.EndedSessions", Read("DBScripts", "2026-12-13_create-ended-sessions-table.sql"));
     }
 
     // ── Repository (dev database) ─────────────────────────────────────────────────────────────────

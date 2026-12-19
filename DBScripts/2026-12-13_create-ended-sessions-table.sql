@@ -8,7 +8,7 @@
 
 IF NOT EXISTS (SELECT 1 FROM sys.tables WHERE name = N'EndedSessions')
 BEGIN
-    CREATE TABLE EndedSessions (
+    CREATE TABLE dbo.EndedSessions (
         SessionId UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_EndedSessions PRIMARY KEY,
         UserId    UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
         EndedAt   DATETIME2        NOT NULL CONSTRAINT DF_EndedSessions_EndedAt DEFAULT SYSUTCDATETIME()

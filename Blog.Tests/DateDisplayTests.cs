@@ -170,7 +170,10 @@ public class DateDisplayTests : IClassFixture<WebApplicationFactory<Program>>
     {
         var seed = File.ReadAllText(Repo("DBScripts", "2026-10-05_create-and-seed-countries-timezones-date-locales.sql")).Replace("\r\n", "\n");
         var body = seed[seed.IndexOf("SET NOCOUNT ON;", StringComparison.Ordinal)..].TrimEnd();
-        Assert.Contains(body, File.ReadAllText(Repo("DBScripts", "init.sql")).Replace("\r\n", "\n"));
+        // Ordinal on purpose: Assert.Contains compares by culture, and on Windows it passed while the two scripts
+        // differed (the seed script created its tables without naming dbo); only the Linux build server saw it.
+        var init = File.ReadAllText(Repo("DBScripts", "init.sql")).Replace("\r\n", "\n");
+        Assert.True(init.Contains(body, StringComparison.Ordinal), "init.sql and the dated seed script differ; keep the block in init.sql identical.");
         Assert.Contains("2026-10-05_create-and-seed-countries-timezones-date-locales.sql", File.ReadAllText(Repo("Blog.Infrastructure", "Blog.Infrastructure.csproj")));
         Assert.NotNull(typeof(Blog.Infrastructure.Data.MigrationService).Assembly.GetManifestResourceStream("Blog.Infrastructure.ReferenceData.sql"));
         Assert.Matches(@"IANA Time Zone Database \d{4}[a-z]", seed);

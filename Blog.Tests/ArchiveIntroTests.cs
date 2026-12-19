@@ -131,7 +131,7 @@ public class ArchiveDescriptionSourceTests
         Assert.Contains("ArchiveIntro.Validate(description)", source);
         Assert.Contains("ArchiveIntro.Normalize(description)", source);
         Assert.Contains(action, source);
-        Assert.Contains("[HttpPost(\"describe/{id}\")]\r\n    [ValidateAntiForgeryToken]".Replace("\r\n", Environment.NewLine), source.Replace("\r\n", Environment.NewLine));
+        Assert.Contains("[HttpPost(\"describe/{id}\")]\n    [ValidateAntiForgeryToken]", source.Replace("\r\n", "\n"));
     }
 
     [Fact]
