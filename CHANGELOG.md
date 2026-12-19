@@ -7,11 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
-### Fixed
-
-- **The MCP endpoint no longer claims to work with ChatGPT.** The README and Settings → AI assistants named ChatGPT as an assistant that can connect. Inkwell accepts only its own API keys on `/mcp`, and ChatGPT documents OAuth or no sign-in for MCP servers, with no way to send a fixed key. The text now says what an assistant needs. Wording only; the endpoint is unchanged.
-
-## [1.1.1] — 2026-12-14
+## [1.1.1] — 2026-12-19
 
 ### Security
 
@@ -82,6 +78,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
+- **The MCP endpoint no longer claims to work with ChatGPT.** The README and Settings → AI assistants named ChatGPT as an assistant that can connect. Inkwell accepts only its own API keys on `/mcp`, and ChatGPT documents OAuth or no sign-in for MCP servers, with no way to send a fixed key. The text now says what an assistant needs. Wording only; the endpoint is unchanged.
 - **Updating a post over the REST API no longer removes its categories and tags.** `PUT /api/v1/posts/{id}` changes only the fields it is sent, but a request that left out `categoryIds` or `tags` (for example one that only fixed a title) cleared them, taking the post off its category and tag pages. A list that is left out now keeps the post's own; an empty list still clears it on purpose. The MCP `update_post` tool already kept them.
 - **Saving a post with a category that no longer exists no longer strips its categories.** If a category was deleted while a post was open in the editor, or an API caller sent an unknown category id, the save removed the post's categories and then failed with a server error, leaving the post with none. The save is now refused before anything changes, with "One of the chosen categories does not exist. Reload the page and choose the categories again." (a 400 over the API).
 - **Tables are always created in the `dbo` schema.** The startup upgrade and `DBScripts/init.sql` created tables without naming a schema, so on a host whose database user has another default schema (common on shared hosting) they appeared as `[thatuser].[Series]` beside `[dbo].[Posts]`. The site still found them, but the Analytics and AI Crawlers reports, which name `dbo`, did not, and a script run later under another login could create a second, empty copy. Both now create every table as `dbo.<name>`, whichever user runs them. A table already created in another schema is left where it is and is not duplicated; move it with `ALTER SCHEMA dbo TRANSFER <schema>.<table>;` and set the user's default schema with `ALTER USER <user> WITH DEFAULT_SCHEMA = dbo;`.

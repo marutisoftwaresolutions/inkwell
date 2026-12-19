@@ -1,6 +1,6 @@
 # Inkwell v1.1.1
 
-**Release date:** 2026-12-14
+**Release date:** 2026-12-19
 **Built and tested on:** .NET 10.0.16 (Inkwell runs on the .NET runtime on your server: keep it at this patch level or newer, see "Keeping .NET patched" in the README)
 **Type:** Security and fix release (schema additions apply on startup; existing sites keep their layout, theme, content and settings; a few behaviours change on upgrade, see Upgrade notes)
 
